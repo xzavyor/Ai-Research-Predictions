@@ -247,21 +247,22 @@ def history_frame(candles):
 # ---------------------------------------------------------------------------
 with st.sidebar:
     st.markdown('<div class="topline"><span class="brand-mark">K</span> KALSHI RESEARCH</div>', unsafe_allow_html=True)
-    st.markdown("### Workspace")
+    st.markdown("### Your workspace")
+    st.caption("Choose what you want to do:")
     page = st.radio(
-        "Choose a section",
+        "Go to",
         [
-            "Market scanner",
-            "Demo account",
-            "News evidence",
-            "Paper trading",
-            "Performance",
-            "Guide",
+            "1. Find markets",
+            "2. Practice trades",
+            "3. Demo account",
+            "4. Results",
+            "5. News & context",
+            "6. How to use",
         ],
-        label_visibility="collapsed",
+        help="Start with Find markets. Practice trades are simulated and do not use real money.",
     )
     st.divider()
-    refresh_clicked = st.button("↻ Refresh market data", use_container_width=True)
+    refresh_clicked = st.button("Refresh market data", use_container_width=True)
     st.caption("Market listings are cached for 90 seconds.")
     st.caption("Demo API credentials are read only from Streamlit secrets.")
 
@@ -311,7 +312,7 @@ else:
 # Kalshi demo account connection — read-only balance verification.
 # Credentials are stored in Streamlit secrets, never in source control or UI.
 # ---------------------------------------------------------------------------
-if page == "Demo account":
+if page == "3. Demo account":
     st.markdown('<div class="section-kicker">ACCOUNT / DEMO ENVIRONMENT</div>', unsafe_allow_html=True)
     st.header("Connect your Kalshi demo account")
     st.write(
@@ -380,9 +381,9 @@ if page == "Demo account":
 # ---------------------------------------------------------------------------
 # Market scanner
 # ---------------------------------------------------------------------------
-if page == "Market scanner":
+if page == "1. Find markets":
     st.markdown('<div class="section-kicker">MARKETS / DISCOVERY</div>', unsafe_allow_html=True)
-    st.header("Market scanner")
+    st.header("1. Find markets")
     st.write(
         "Start here to see which open markets currently have both a YES bid and "
         "a YES ask. A market without both quotes is left out of the ranking."
@@ -579,7 +580,7 @@ if page == "Market scanner":
 # ---------------------------------------------------------------------------
 # News evidence desk — headline discovery, not automated claim verification.
 # ---------------------------------------------------------------------------
-elif page == "News evidence":
+elif page == "5. News & context":
     st.markdown('<div class="section-kicker">External context</div>', unsafe_allow_html=True)
     st.header("News evidence desk")
     st.write(
@@ -657,9 +658,9 @@ elif page == "News evidence":
 # ---------------------------------------------------------------------------
 # Paper trading
 # ---------------------------------------------------------------------------
-elif page == "Paper trading":
+elif page == "2. Practice trades":
     st.markdown('<div class="section-kicker">TRADING / SIMULATION</div>', unsafe_allow_html=True)
-    st.header("Paper trading")
+    st.header("2. Practice trades")
     st.write(
         "A paper position is a practice record. It does not send an order to Kalshi "
         "and does not use real money."
@@ -792,9 +793,9 @@ elif page == "Paper trading":
 # ---------------------------------------------------------------------------
 # Performance
 # ---------------------------------------------------------------------------
-elif page == "Performance":
+elif page == "4. Results":
     st.markdown('<div class="section-kicker">ANALYTICS / PERFORMANCE</div>', unsafe_allow_html=True)
-    st.header("Performance")
+    st.header("4. Results")
     st.write("This page summarizes only the positions recorded in the paper-trading simulator.")
 
     df = trades_frame()
