@@ -36,8 +36,8 @@ TikTok US terms: https://www.tiktok.com/legal/page/us/terms-of-service/en
 
 | Provider | What was reviewed | Decision |
 |---|---|---|
-| [Polymarket US](https://polymarket.us/) | Its public API documentation says market/event/sports data can be queried without a retail account. A no-key endpoint does not, by itself, establish rights for a third-party commercial research/fintech product to store, display or redistribute the feed. | No API ingestion, public rehosting or AI use until product-specific written terms/legal approval. |
-| [Polymarket International](https://polymarket.com/tos) | The international platform's terms effective 11 August 2026 prohibit US persons from using its trading features. The same terms limit capital-market clients (expressly including financial technology companies) and data distributors from accessing or using data without written agreement. | Do not confuse this platform with Polymarket US. No trading/API connection, scraping or market-data ingestion. |
+| [Polymarket US](https://polymarket.us/) | Public market/event REST endpoints do not need an API key. However, the Polymarket App Terms effective 23 October 2026 limit market data and analytics to personal, non-commercial use and prohibit redistribution, commercialization of derived works, and AI/ML training absent an express license. | No ingestion, public display, derived analytics or AI processing in this commercial multi-user app until an express license covers the exact use. Personal account eligibility is a separate question. |
+| [Polymarket International](https://polymarket.com/tos) | The international platform's terms effective 11 August 2026 prohibit US persons from trading on its platform. | Do not confuse this platform with Polymarket US. No trading links, wallet connections, scraping or market-data ingestion for US users. |
 | [SportsDataIO](https://sportsdata.io/) | Its Discovery Lab is for personal, non-commercial use and one-day-delayed data. Public-facing products require a commercial license quoted by league/feed/use case. | Potential future licensed scores, stats, injuries and historical data source. No free Discovery Lab data in this commercial/public app. |
 | [TheSportsDB](https://www.thesportsdb.com/) | Free API terms permit development/testing; publishing an app requires Premium/Business. Commercial rights attach to paid tiers, with separate third-party image/logo rights. | No production data collection until the correct paid commercial tier and all image/third-party rights are confirmed. |
 | [Sportmonks](https://www.sportmonks.com/terms-of-service/) | Current terms restrict storage, reproduction, transfer and third-party distribution absent written consent; its business-use terms need to be agreed for the exact display/storage model. | No ingestion until the appropriate commercial agreement is obtained. |
@@ -63,6 +63,18 @@ Arkansas sportsbook terms currently require a user to be at least 21 and physica
 Official Arkansas terms:
 - DraftKings: https://sportsbook.draftkings.com/legal/ar-terms-of-use
 - FanDuel: https://policies.fanduel.com/SB/AR/2026-08-13T12-06-12.html
+
+## Important distinction: Polymarket US age and data rights
+
+Polymarket US is separate from Polymarket.com. Its official Trust & Safety page describes nationwide US availability except Nevada, and its affiliate guidance says new users must be 18+; it also states sports trading is not currently available in Michigan. Those statements describe venue/account availability, not API data rights for this third-party app.
+
+The Polymarket US public data guide confirms that public market and event REST endpoints do not require an API key. However, the Polymarket App Terms effective 23 October 2026 say supplied market data/analytics is for personal, non-commercial use and prohibit redistribution, commercialization of derived works, and use to train or improve AI/ML without an express license. Therefore this app keeps Polymarket US data disabled pending a written license even though the public endpoint may be callable without credentials. Source rights and personal account eligibility are different questions.
+
+Official references:
+- Public data endpoints: https://docs.polymarket.us/data-guide/overview
+- Polymarket US eligibility and availability: https://polymarket.us/trust and https://polymarket.us/affiliates
+- Polymarket App Terms: https://polymarket.us/tos
+- Polymarket.com international terms: https://polymarket.com/tos
 
 ## Engineering controls in this repository
 
