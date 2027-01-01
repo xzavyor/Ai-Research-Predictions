@@ -71,7 +71,7 @@ else:
     supabase_settings = read_supabase_settings(streamlit_secrets)
     supabase_url = supabase_settings["url"]
     supabase_key = supabase_settings["key"]
-    supabase_app_url = os.environ.get("APP_URL") or supabase_settings["app_url"]
+    supabase_app_url = (os.environ.get("APP_URL") or supabase_settings["app_url"] or st.context.url).rstrip("/")
     if not supabase_url or not supabase_key:
         st.markdown("<div class='hero'><div class='hero-tag'>Your independent research workspace</div><h1>AI Research Predictions</h1><p>A calmer, clearer way to investigate events, compare evidence and learn from your research.</p></div>", unsafe_allow_html=True)
         st.error("Secure account setup is not finished. Add SUPABASE_URL and SUPABASE_KEY (a publishable key) in Streamlit Cloud → App → Settings → Secrets. The nested [supabase] format is also supported.")
