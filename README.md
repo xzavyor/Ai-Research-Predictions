@@ -1,71 +1,67 @@
 # AI Research Predictions
 
-A sports-market research dashboard with private accounts, a scheduled bookmaker-odds collector, a historical College Football model pipeline and a transparent market-consensus baseline.
+A sports-market research dashboard with private accounts, a scheduled bookmaker-odds collector, a historical College Football model, an NFL Elo model and transparent market-consensus baselines.
 
 ## Product experience
 
-- **Sports Board** — sport directory, bookmaker price comparisons, no-vig market consensus, best quoted line, book coverage, market movement and timestamps.
-- **College Football research model** — CFBD historical results and pregame Elo features, a time-ordered train/holdout experiment, and matchup forecasts only when the model clears a holdout quality gate.
+- **Sports Board** — sports directory, bookmaker price comparisons, no-vig market consensus, best quoted line, book coverage, market movement and timestamps.
+- **College Football research model** — CFBD historical results and pregame Elo features, time-ordered train/holdout tests and matchup forecasts only after a holdout quality gate.
+- **NFL research model** — nflverse game schedules/results, rolling Elo ratings, out-of-sample metrics and forecast/market comparison after validation.
 - **Overview** — account command center.
 - **Discover** — direct links to original sports publishers, leagues and source searches; no scraping or republishing.
 - **Research Lab** — user-authored notes, reference URLs and optional AI organization.
-- **My Watchlist** — private saved matchups and research questions.
-- **Practice Portfolio** — simulated positions with server-enforced limits; no real-money orders.
+- **My Watchlist** — private saved matchups and questions.
+- **Practice Portfolio** — simulated positions with database-enforced limits; no real-money orders.
 - **Research History** — private saved notes and links.
-- **Sources & Permissions** — source registry with permitted use and current status.
+- **Sources & Permissions** — source registry and current usage restrictions.
 - **Settings** — account, provider setup, automation and privacy.
 
-## What the numbers mean
+## Model vs market
 
-The bookmaker percentage is market consensus, not our independent prediction. The odds collector converts each bookmaker's two-sided moneyline into implied probabilities, normalizes the pair to remove that bookmaker's overround, then averages across books that supplied valid quotes. It also records the best quoted American line.
+The bookmaker percentage is **market consensus**, not our own prediction. It is calculated by converting each book's two-sided moneyline to implied probabilities, removing each bookmaker's overround, then averaging across valid quotes. Best quoted lines and observation times are also shown.
 
-The College Football model is a separate Elo-based logistic model trained only on historical pregame Elo features and game outcomes. It trains on older seasons and tests on two later completed seasons. It publishes probabilities only when the holdout contains at least 200 games and model Brier score beats a simple historical home-win-rate baseline by at least 0.005, after at least 500 training games. Otherwise the model is labelled warming up or research only and no percentages are shown. This is a preliminary research gate, not proof of future accuracy, a profitable edge, or betting advice.
+The College Football model is an Elo-based logistic model from CFBD pregame Elo fields. It only publishes if it has at least 500 training games and 200 holdout games and beats a historical-rate baseline on later seasons by at least 0.005 Brier.
+
+The NFL model uses historical schedules/results and a walk-forward Elo rating system. It only publishes if it has at least 500 training games and 200 holdout games and beats a simple historical-rate baseline on later seasons by at least 0.003 Brier.
+
+Both are preliminary, relatively simple models. They do not include injuries, player availability, depth charts, roster changes or every relevant factor. A historical holdout pass is not proof of future accuracy, positive expected value, or a profitable edge. The model–market gap is a research disagreement, not a bet instruction.
 
 ## Data and integrations
 
-- **The Odds API:** commercial app display and derived analytics are allowed by its published terms; raw-feed resale/repackaging is prohibited. The current free Starter plan lists 500 credits/month. One market × one region request uses one credit. Key stays in Supabase Edge Function Secrets.
-- **CollegeFootballData.com (CFBD):** current terms expressly permit commercial apps, private storage, historical analysis, model training, and commercialization of independently derived predictions. Raw API responses cannot be redistributed or exposed programmatically. Its free tier currently lists 1,000 calls/month. Key stays in Supabase Edge Function Secrets.
-- **Supabase:** Auth, Postgres, RLS, private user data, raw odds snapshots, derived consensus history, CFBD history, model status and scheduled Edge Functions.
-- **Streamlit:** signed-in web app and 60-second display polling while the Sports Board is open.
-- **Optional Groq:** organizes user-authored notes only; it does not read source links, bookmaker data or Kalshi data.
+- **The Odds API:** commercial app display and derived values are allowed by its published terms; raw feed resale/repackaging is prohibited. Current free Starter lists 500 credits/month. We use one US region × one head-to-head market request every two hours, rotating eight sports, so each sport is refreshed roughly every 16 hours.
+- **CollegeFootballData.com:** current published terms permit commercial derived analytics and model training, with restrictions on exposing or redistributing raw data. Free tier lists 1,000 calls/month and is historical/basic rather than live in-game data.
+- **nflverse:** schedule/results dataset is CC BY 4.0 for most releases; the FTN dataset is CC BY-SA 4.0 and is excluded. The NFL worker checks the source timestamp every 30 minutes and downloads the compressed schedule only when the timestamp changes.
+- **Supabase:** Auth, Postgres, RLS, private user data, model history and scheduled Edge Functions.
+- **Streamlit:** signed-in web app, with the open dashboard polling stored values every 60 seconds.
+- **Optional Groq:** organizes user-authored notes only; it does not read reference URLs, market feeds or Kalshi data.
 - ESPN, TikTok, BBC and other publisher pages remain link-only unless exact commercial/API permission is documented.
-- Kalshi and Polymarket market-data ingestion are disabled pending product-specific permissions. Polymarket US public endpoints do not require a key, but its App Terms restrict commercial redistribution and AI/ML training without an express license.
+- Kalshi and Polymarket market-data ingestion remain disabled pending product-specific permissions.
 
-See [docs/SOURCE_RIGHTS_MATRIX.md](docs/SOURCE_RIGHTS_MATRIX.md) for provider-specific terms.
+See [docs/SOURCE_RIGHTS_MATRIX.md](docs/SOURCE_RIGHTS_MATRIX.md) for source-by-source terms and restrictions.
 
-## Scheduled collectors and free quotas
+## Background automation and required keys
 
-### Bookmaker odds
+All three Supabase jobs run independently of whether a person has the website open:
 
-Supabase Cron invokes the odds agent every two hours. It requests one sport-specific feed per run and rotates among eight categories: College Football, NFL, NBA, College Basketball, MLB, NHL, soccer and tennis. That uses about 360 one-credit calls per 30-day month. Each category therefore receives a new odds snapshot roughly every 16 hours, not every two hours. The dashboard polls stored data every 60 seconds while open and labels snapshot age. This is not a streaming, second-by-second service.
+1. The Odds API collector: every two hours, rotates among eight sports; one pull per sport about every 16 hours. Requires `THE_ODDS_API_KEY`.
+2. College Football history/model agent: every two hours. Requires `CFBD_API_KEY`; first 10-season backfill is about 20 hours.
+3. NFL schedule/model agent: checks the nflverse release timestamp every 30 minutes; no API key required. It downloads the compressed schedule only when the source timestamp changes.
 
-To activate, create a key at [The Odds API](https://the-odds-api.com/) and add it in Supabase Edge Function Secrets as `THE_ODDS_API_KEY`. Without it, the agent makes no odds requests.
-
-### College Football history and model
-
-The separate CFBD agent is scheduled every two hours, offset by 30 minutes from the odds agent. It backfills one historical season per run from 2025 down to 2016, then refreshes the current season every two hours. Ten initial season calls fit within the free tier's 1,000 monthly-call allocation, and one call every two hours uses about 360 calls per 30-day month. After adding a free key, the backfill takes about 20 hours at the current schedule. The free CFBD tier does not provide live in-game play-by-play; the model is a pregame/historical research workflow, not a live score product.
-
-To activate, request a key at [CollegeFootballData.com](https://collegefootballdata.com/key) and add it in Supabase Edge Function Secrets as `CFBD_API_KEY`. Do not put either provider key in GitHub, Streamlit browser-visible settings, or chat. No redeploy is needed after adding secrets.
+Add The Odds API and CFBD keys only in [Supabase Edge Function Secrets](https://supabase.com/dashboard/project/iyidgcnoytolzqhtywdl/settings/functions). Never put keys in GitHub, public/browser code or chat. Detailed steps: [docs/FREE_BETA_SETUP.md](docs/FREE_BETA_SETUP.md).
 
 ## Security and legal boundaries
 
-- Email/password accounts use Supabase Auth and RLS.
-- Provider API credentials and Supabase service keys stay in server-side Edge Function Secrets.
-- No third-party sportsbook accounts, passwords, personal API keys or payment details are collected.
-- No wagers are accepted, routed or executed. No direct bet-slip or affiliate placement links are enabled.
-- Arkansas DraftKings and FanDuel sportsbook terms require 21+ and in-state location. Polymarket US separately states 18+ and U.S. availability except Nevada, subject to its own KYC, contract and market eligibility. Its public API being callable without a key does not grant this commercial app data rights.
-- No real-money betting is available through this app.
+- Supabase Auth handles email/password accounts and Row Level Security protects user-owned data.
+- Provider keys and Supabase service-role keys stay in server-side Edge Function Secrets.
+- No sportsbook account passwords, personal trading keys, payment information or wallet credentials are collected.
+- No wagers are accepted, routed or executed; no bet-slip links or operator-account connections are enabled.
+- Arkansas DraftKings and FanDuel sportsbook terms require 21+ and physical location in-state. Polymarket US separately describes 18+ eligibility under its own terms, but public API access does not grant this app rights to ingest or commercialize its data.
+- Kalshi and Polymarket data stays disabled pending the permissions described in the source matrix.
 
-## Practice limits
+## Limitations
 
-The practice ledger uses database-side limits: $1,000 simulated starting balance, $50 per position, $200 total open exposure and 50 contracts maximum. Simulated results exclude fees, spreads, slippage and execution constraints.
-
-## Reliability and beta limitations
-
-Supabase Cron, Edge Functions, Streamlit and upstream APIs have quotas and provider dependencies. The odds free plan refreshes each sport only about every 16 hours. Supabase Free projects may pause after inactivity and do not include automatic backups. CFBD free tier is historical/basic data and no production SLA. The app's UI polls saved data while open; a sleeping Streamlit host, paused database, provider outage or exhausted quota can interrupt updates. Production launch requires an uptime/SLA plan, alerting, backup/restore tests, security/privacy review, provider confirmations, incident procedures and legal review.
+Scheduled tasks are not a 24/7 uptime guarantee. Supabase Free projects may pause after inactivity; Streamlit may sleep; providers can be delayed, unavailable or quota-limited. The Odds API free plan refreshes each sport only about every 16 hours. CFBD free data is historical/basic, not live play-by-play. Production needs paid reliability SLAs, backups, alerting, security/privacy review, legal review and confirmed data-provider rights.
 
 ## Tests
 
 Run `python -m compileall -q .` and `python -m unittest discover -s tests -v`. GitHub Actions runs both on pushes and pull requests.
-
-Deploy on Streamlit Community Cloud with `app.py` as the entry point. Add only the Supabase publishable key to Streamlit Secrets; add The Odds API and CFBD keys only to Supabase Edge Function Secrets.
