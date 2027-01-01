@@ -283,8 +283,20 @@ def market_activity(market):
     return 0.0
 
 
+def safe_get_trades(user_id, client=None):
+    try:
+        return get_trades(user_id, client=client)
+    except Exception:
+        st.error(
+            "Private practice storage is unavailable. Confirm that the Supabase SQL "
+            "setup in supabase/schema.sql has been run and that the app's Supabase "
+            "URL and publishable key are correct."
+        )
+        st.stop()
+
+
 def trades_frame(user_id, client=None):
-    rows = get_trades(user_id, client=client)
+    rows = safe_get_trades(user_id, client=client)
     columns = [
         "id", "ticker", "side", "entry_price", "contracts",
         "status", "result", "created_at",
@@ -981,7 +993,7 @@ elif page == "2. Practice trades":
         "and does not use real money."
     )
 
-    current_trades = get_trades(user_id, client=supabase_client)
+    current_trades = safe_get_trades(user_id, client=supabase_client)
     exposure = calculate_exposure(current_trades)
     available = get_available_balance(current_trades)
     remaining_exposure = max(0, MAX_EXPOSURE_CENTS - exposure)
@@ -1078,7 +1090,7 @@ elif page == "2. Practice trades":
         cost_columns[2].metric("Estimated practice cost", money(estimated_cost))
 
         if st.button("Open simulated position", type="primary", use_container_width=True):
-            allowed, reason = check_trade(price, int(contracts), get_trades(user_id, client=supabase_client))
+            allowed, reason = check_trade(price, int(contracts), safe_get_trades(user_id, client=supabase_client))
             if allowed:
                 try:
                     trade_id = open_trade(ticker, side, price, int(contracts), user_id=user_id, client=supabase_client)
