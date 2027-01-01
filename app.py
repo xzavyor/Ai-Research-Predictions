@@ -116,7 +116,7 @@ else:
             with st.form("supabase_sign_in"):
                 email = st.text_input("Email address", key="signin_email")
                 password = st.text_input("Password", type="password", key="signin_password")
-                submitted = st.form_submit_button("Sign in", type="primary", use_container_width=True)
+                submitted = st.form_submit_button("Sign in", type="primary", width="stretch")
             if submitted:
                 try:
                     result = supabase_client.auth.sign_in_with_password(
@@ -155,7 +155,7 @@ else:
                 new_password = st.text_input("Password (12+ characters)", type="password", key="register_password")
                 confirm_password = st.text_input("Confirm password", type="password", key="register_confirm")
                 create_submitted = st.form_submit_button(
-                    "Create free account", type="primary", use_container_width=True
+                    "Create free account", type="primary", width="stretch"
                 )
             if create_submitted:
                 if len(new_password) < 12:
@@ -461,10 +461,10 @@ with st.sidebar:
     )
     st.divider()
     if os.environ.get("KALSHI_AI_TEST_MODE") == "1":
-        refresh_clicked = st.button("Refresh market data", use_container_width=True)
+        refresh_clicked = st.button("Refresh market data", width="stretch")
     else:
         refresh_clicked = False
-        st.button("Kalshi market access pending", disabled=True, use_container_width=True)
+        st.button("Kalshi market access pending", disabled=True, width="stretch")
     st.caption("Live Kalshi market data is hidden pending written approval.")
     st.caption(f"Signed in as {user_email}")
     if st.button("Sign out"):
@@ -686,7 +686,7 @@ if page == "1. Find markets":
             ]
             st.dataframe(
                 filtered[display_columns].head(100),
-                use_container_width=True,
+                width="stretch",
                 hide_index=True,
                 column_config={
                     "research_score": st.column_config.ProgressColumn(
@@ -790,7 +790,7 @@ if page == "1. Find markets":
                         "Avoids automatically favoring extreme prices",
                     ],
                 })
-                st.dataframe(component_df, use_container_width=True, hide_index=True)
+                st.dataframe(component_df, width="stretch", hide_index=True)
                 st.caption(
                     "Scores are relative rankings within the scanned sample. "
                     "They are not forecasts or calibrated probabilities."
@@ -1093,7 +1093,7 @@ elif page == "2. Practice trades":
         cost_columns[1].metric("Contracts", f"{int(contracts)}")
         cost_columns[2].metric("Estimated practice cost", money(estimated_cost))
 
-        if st.button("Open simulated position", type="primary", use_container_width=True):
+        if st.button("Open simulated position", type="primary", width="stretch"):
             allowed, reason = check_trade(price, int(contracts), safe_get_trades(user_id, client=supabase_client))
             if allowed:
                 try:
@@ -1121,13 +1121,13 @@ elif page == "2. Practice trades":
             "result": "Simulated P/L (¢)",
             "created_at": "Created (UTC)",
         })
-        st.dataframe(view, use_container_width=True, hide_index=True)
+        st.dataframe(view, width="stretch", hide_index=True)
         st.download_button(
             "Download positions backup (CSV)",
             data=df.to_csv(index=False).encode("utf-8"),
             file_name="kalshi_ai_paper_positions.csv",
             mime="text/csv",
-            use_container_width=True,
+            width="stretch",
         )
         st.caption(
             "Keep a CSV backup of your practice history. This app currently uses a "
@@ -1215,7 +1215,7 @@ elif page == "4. Results":
                     "result": "P/L (¢)",
                     "created_at": "Created (UTC)",
                 }),
-                use_container_width=True,
+                width="stretch",
                 hide_index=True,
             )
         else:
@@ -1239,7 +1239,7 @@ elif page == "4. Results":
         data=account_trades.to_csv(index=False).encode("utf-8"),
         file_name="kalshi_ai_practice_history.csv",
         mime="text/csv",
-        use_container_width=True,
+        width="stretch",
     )
     st.subheader("Delete your account")
     st.warning("Deleting your account permanently removes your sign-in and, through the database foreign key, your saved practice positions. This cannot be undone.")
@@ -1289,7 +1289,7 @@ elif page == "7. How to use":
                     "Whether the quote is near the middle of the 0–100¢ range",
                 ],
             }),
-            use_container_width=True,
+            width="stretch",
             hide_index=True,
         )
     with st.container(border=True):
