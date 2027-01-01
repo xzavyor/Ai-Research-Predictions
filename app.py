@@ -248,7 +248,7 @@ def save_report(question, brief, source_urls, evidence_level="Insufficient"):
 def load_agent_status():
     try:
         rows = supabase_client.table("agent_status").select(
-            "status,last_heartbeat,last_odds_refresh_at,odds_last_sport_key,odds_event_count,odds_books_count,odds_requests_remaining,odds_status,odds_error,kalshi_status,tiktok_status,publisher_news_status"
+            "status,last_heartbeat,last_odds_refresh_at,odds_last_sport_key,odds_event_count,odds_books_count,odds_requests_remaining,odds_status,odds_error,cfbd_status,last_cfbd_refresh_at,cfbd_games_count,cfbd_error,kalshi_status,tiktok_status,publisher_news_status"
         ).eq("id", 1).limit(1).execute().data or []
         return rows[0] if rows else {}
     except Exception:
@@ -449,6 +449,137 @@ if page == "Sports Board":
             st.caption("Market-movement history will appear after the next successful scheduled snapshots.")
 
     render_odds_events(selected_sport)
+
+    if selected_sport == "College Football":
+        @st.fragment(run_every="60s")
+        def render_college_football_model():
+            st.markdown("---")
+            st.markdown("#### College Football · independent model vs market")
+            try:
+                model_status_rows = supabase_client.table("agent_cfb_model_status").select(
+                    "status,last_sync_at,latest_season,backfill_next_season,games_stored,training_games,holdout_games,holdout_brier,baseline_brier,holdout_accuracy,predictions_count,last_error"
+                ).eq("id", 1).limit(1).execute().data or []
+                model_status = model_status_rows[0] if model_status_rows else {}
+            except Exception:
+                model_status = {}
+                st.error("The College Football model status could not be loaded.")
+            status_name = str(model_status.get("status") or "needs_cfbd_api_key")
+            status_cols = st.columns(4)
+            status_cols[0].metric("Model", status_name.replace("_", " ").title())
+            status_cols[1].metric("Games in archive", int(model_status.get("games_stored") or 0))
+            status_cols[2].metric("Training sample", int(model_status.get("training_games") or 0))
+            status_cols[3].metric("Holdout sample", int(model_status.get("holdout_games") or 0))
+
+            if status_name == "needs_cfbd_api_key":
+                st.warning("The CollegeFootballData worker is installed and scheduled, but it needs its free API key. No CFB probabilities are being guessed.")
+                with st.expander("Activate the College Football model"):
+                    st.markdown("[Request a free CollegeFootballData API key](https://collegefootballdata.com/)")
+                    st.markdown("[Open Supabase Edge Function Secrets](https://supabase.com/dashboard/project/iyidgcnoytolzqhtywdl/settings/functions)")
+                    st.write("Add the key under the exact name CFBD_API_KEY. Keep it in Supabase only; never place it in GitHub or chat.")
+            elif status_name == "backfilling_historical_seasons":
+                st.info(f"Historical backfill is running. Next season queued: {model_status.get('backfill_next_season')}. The model will not publish probabilities until its later-season holdout test is complete.")
+            elif status_name == "warming_up":
+                st.info("The model is waiting for enough historical training and holdout games. No probabilities are published yet.")
+            elif status_name == "research_only":
+                st.warning("The experimental model did not beat its historical-rate baseline by the required margin. No probabilities are published.")
+            elif status_name == "validated":
+                st.success("The model passed its current out-of-sample holdout test. This is a research quality gate, not a guarantee of future accuracy.")
+            elif status_name == "error":
+                st.error("The model agent reported: " + str(model_status.get("last_error") or "Unknown error")[:350])
+
+            if model_status.get("holdout_brier") is not None:
+                brier_cols = st.columns(3)
+                brier_cols[0].metric("Model Brier", f"{float(model_status['holdout_brier']):.3f}")
+                brier_cols[1].metric("Baseline Brier", f"{float(model_status.get('baseline_brier') or 0):.3f}")
+                accuracy = model_status.get("holdout_accuracy")
+                brier_cols[2].metric("Holdout accuracy", f"{float(accuracy) * 100:.1f}%" if accuracy is not None else "—")
+                st.caption("Lower Brier is better. The baseline predicts the training-set home-win rate. Training uses earlier seasons; the two most recent completed seasons form the holdout.")
+            if model_status.get("last_sync_at"):
+                st.caption(f"Last CFB model sync: {format_time(model_status.get('last_sync_at'))} · CollegeFootballData.com")
+
+            if status_name != "validated":
+                return
+
+            try:
+                predictions = supabase_client.table("agent_cfb_predictions").select(
+                    "game_id,season,week,start_date,home_team,away_team,neutral_site,home_win_probability,away_win_probability,holdout_brier,baseline_brier,holdout_accuracy,training_games,holdout_games,generated_at"
+                ).order("start_date", desc=False).limit(40).execute().data or []
+            except Exception:
+                predictions = []
+                st.warning("Validated model forecasts could not be loaded.")
+            if not predictions:
+                st.info("The model is validated, but there are no upcoming FBS games with enough rating data to forecast.")
+                return
+
+            cutoff = (datetime.now(timezone.utc) - timedelta(hours=18)).isoformat()
+            try:
+                odds_events = supabase_client.table("agent_odds_events").select(
+                    "event_id,home_team,away_team,last_observed_at"
+                ).eq("sport_key", "americanfootball_ncaaf").gte("last_observed_at", cutoff).limit(40).execute().data or []
+                event_ids = [row["event_id"] for row in odds_events]
+                market_rows = []
+                if event_ids:
+                    market_rows = supabase_client.table("agent_odds_consensus_history").select(
+                        "event_id,outcome_name,consensus_probability,books_count,observed_at"
+                    ).in_("event_id", event_ids).order("observed_at", desc=True).limit(500).execute().data or []
+            except Exception:
+                odds_events, market_rows = [], []
+                st.caption("The latest bookmaker market comparison is unavailable. Model forecasts remain shown with their own validation metrics.")
+
+            market_by_event = {}
+            for row in market_rows:
+                key = (row.get("event_id"), str(row.get("outcome_name") or "").strip().lower())
+                if key not in market_by_event:
+                    market_by_event[key] = row
+            events_by_teams = {}
+            for event in odds_events:
+                pair = (
+                    str(event.get("home_team") or "").strip().lower(),
+                    str(event.get("away_team") or "").strip().lower(),
+                )
+                events_by_teams[pair] = event
+
+            output = []
+            for item in predictions:
+                home_probability = float(item.get("home_win_probability") or 0)
+                away_probability = float(item.get("away_win_probability") or 0)
+                pair = (
+                    str(item.get("home_team") or "").strip().lower(),
+                    str(item.get("away_team") or "").strip().lower(),
+                )
+                event = events_by_teams.get(pair)
+                market_home = None
+                market_away = None
+                market_age = "Not matched"
+                if event:
+                    home_row = market_by_event.get((event["event_id"], pair[0]))
+                    away_row = market_by_event.get((event["event_id"], pair[1]))
+                    if home_row:
+                        market_home = float(home_row.get("consensus_probability") or 0)
+                    if away_row:
+                        market_away = float(away_row.get("consensus_probability") or 0)
+                    try:
+                        age = max(0.0, (datetime.now(timezone.utc) - datetime.fromisoformat(
+                            str(event.get("last_observed_at")).replace("Z", "+00:00")
+                        )).total_seconds() / 3600)
+                        market_age = f"{age:.1f}h"
+                    except (TypeError, ValueError):
+                        market_age = "Time unavailable"
+                gap = (home_probability - market_home) * 100 if market_home is not None else None
+                output.append({
+                    "Matchup": f"{item.get('home_team')} vs {item.get('away_team')}",
+                    "Kickoff": format_time(item.get("start_date")),
+                    "Model home": f"{home_probability * 100:.1f}%",
+                    "Model away": f"{away_probability * 100:.1f}%",
+                    "Market home": f"{market_home * 100:.1f}%" if market_home is not None else "—",
+                    "Model − market": f"{gap:+.1f} pp" if gap is not None else "—",
+                    "Market age": market_age,
+                })
+            st.dataframe(pd.DataFrame(output), use_container_width=True, hide_index=True)
+            st.caption("Model–market divergence is a research signal, not an expected-value edge or betting recommendation. Markets are matched by exact team name; unmatched events are left blank.")
+            st.markdown("[Model data provided by CollegeFootballData.com](https://collegefootballdata.com/) · [Market data provided by The Odds API](https://the-odds-api.com/)")
+
+        render_college_football_model()
 
     st.markdown("---")
     st.markdown("#### Research this matchup")
@@ -861,6 +992,19 @@ elif page == "Settings":
     if current_status.get("odds_error"):
         st.caption("Collector note: " + str(current_status["odds_error"])[:400])
     st.caption("The worker checks one sport-specific feed every two hours and rotates through eight feeds; each individual sport is checked about every 16 hours. The website checks saved data every 60 seconds while the page is open. This is not a second-by-second real-time feed.")
+    st.markdown("### Activate the College Football research model")
+    st.write("A separate scheduled worker backfills ten historical FBS seasons, fits an Elo-based logistic model, and tests it against the two most recent completed seasons before publishing any probabilities.")
+    st.markdown("[Request a free CollegeFootballData API key](https://collegefootballdata.com/)")
+    st.markdown("[Open secure Supabase Edge Function Secrets](https://supabase.com/dashboard/project/iyidgcnoytolzqhtywdl/settings/functions)")
+    st.markdown("Add the key under the exact name CFBD_API_KEY. The agent processes one season each two-hour run during backfill, then refreshes the current season every two hours. This is not live in-game play-by-play.")
+    cfb_status_rows = supabase_client.table("agent_cfb_model_status").select("status,last_sync_at,games_stored,training_games,holdout_games,holdout_brier,baseline_brier,predictions_count,last_error").eq("id",1).limit(1).execute().data or []
+    cfb_current = cfb_status_rows[0] if cfb_status_rows else {}
+    ca, cb, cc = st.columns(3)
+    ca.metric("College model", str(cfb_current.get("status") or "Needs key").replace("_"," ").title())
+    cb.metric("Games archived", int(cfb_current.get("games_stored") or 0))
+    cc.metric("Validated forecasts", int(cfb_current.get("predictions_count") or 0))
+    if cfb_current.get("last_error"):
+        st.caption("CFB agent note: " + str(cfb_current["last_error"])[:350])
     st.markdown("### AI summaries")
     st.write("Optional Groq summaries process only notes you write and the source URLs you add as references. The AI does not open links, ingest odds feeds, read publisher articles or receive Kalshi data.")
     st.markdown("[Groq API keys](https://console.groq.com/keys)")
