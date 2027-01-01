@@ -57,6 +57,20 @@ def _validate_position(ticker, side, price_cents, contracts):
     return int(numeric_price), numeric_contracts
 
 
+
+def _rpc_scalar(value):
+    """Normalize scalar PostgREST RPC results across supported response shapes."""
+    if isinstance(value, list):
+        if not value:
+            return None
+        value = value[0]
+    if isinstance(value, dict):
+        if not value:
+            return None
+        return next(iter(value.values()))
+    return value
+
+
 def get_trades(user_id="local", client=None):
     if client is not None:
         response = (
@@ -82,14 +96,16 @@ def open_trade(ticker, side, price_cents, contracts=1, user_id="local", client=N
     if not allowed:
         raise ValueError(reason)
     if client is not None:
-        response = client.table("paper_trades").insert({
-            "user_id": str(user_id), "ticker": str(ticker).strip(), "side": side,
-            "entry_price": price_cents, "contracts": contracts,
-            "status": "OPEN", "result": 0,
+        response = client.rpc("open_practice_trade", {
+            "p_ticker": str(ticker).strip(),
+            "p_side": side,
+            "p_price_cents": price_cents,
+            "p_contracts": contracts,
         }).execute()
-        if not response.data:
+        trade_id = _rpc_scalar(response.data)
+        if trade_id is None:
             raise RuntimeError("The database did not confirm the practice position.")
-        return response.data[0]["id"]
+        return int(trade_id)
     with connect() as db:
         cursor = db.execute("""
             INSERT INTO trades
@@ -106,34 +122,14 @@ def settle_trade(trade_id, outcome, user_id="local", client=None):
     if outcome not in ("YES", "NO"):
         raise ValueError("Outcome must be YES or NO")
     if client is not None:
-        response = (
-            client.table("paper_trades")
-            .select("side,entry_price,contracts,status")
-            .eq("id", trade_id)
-            .eq("user_id", str(user_id))
-            .limit(1)
-            .execute()
-        )
-        rows = response.data or []
-        if not rows:
-            raise ValueError("Trade not found")
-        row = rows[0]
-        if row["status"] != "OPEN":
-            raise ValueError("Trade is already settled")
-        profit = (row["contracts"] * 100 if row["side"] == outcome else 0) - (
-            row["contracts"] * row["entry_price"]
-        )
-        updated = (
-            client.table("paper_trades")
-            .update({"status": "SETTLED", "result": profit})
-            .eq("id", trade_id)
-            .eq("user_id", str(user_id))
-            .eq("status", "OPEN")
-            .execute()
-        )
-        if not updated.data:
-            raise ValueError("Position changed before settlement. Refresh and try again.")
-        return profit
+        response = client.rpc("settle_practice_trade", {
+            "p_trade_id": int(trade_id),
+            "p_outcome": outcome,
+        }).execute()
+        result = _rpc_scalar(response.data)
+        if result is None:
+            raise ValueError("Trade not found or could not be settled.")
+        return int(result)
     with connect() as db:
         trade = db.execute("""
             SELECT side, entry_price, contracts, status
