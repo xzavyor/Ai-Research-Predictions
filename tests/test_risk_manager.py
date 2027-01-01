@@ -40,7 +40,7 @@ class RiskManagerTests(unittest.TestCase):
         self.assertFalse(check_trade(40, 51, [])[0])
 
     def test_available_balance_is_never_negative(self):
-        self.assertEqual(get_available_balance([trade(99, 500)]), 0)
+        self.assertEqual(get_available_balance([trade(99, 1500)]), 0)
 
 
 if __name__ == "__main__":
