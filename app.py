@@ -257,7 +257,8 @@ with st.sidebar:
             "3. Demo account",
             "4. Results",
             "5. News & context",
-            "6. How to use",
+            "6. AI research & controls",
+            "7. How to use",
         ],
         help="Start with Find markets. Practice trades are simulated and do not use real money.",
     )
@@ -509,6 +510,30 @@ if page == "1. Find markets":
             price_columns[2].metric("YES midpoint", f"{selected['midpoint_cents']:.1f}¢")
             price_columns[3].metric("Bid–ask spread", f"{selected['spread_cents']:.1f}¢")
 
+            # Plain-language contract calculator: quote references only, no order is sent.
+            st.divider()
+            st.subheader("Trade planner — understand the numbers first")
+            st.caption("This calculator uses the current displayed quotes. It does not tell you which outcome will happen or place an order.")
+            side_choice = st.radio("Which side are you examining?", ["YES", "NO"], horizontal=True, key=f"planner_side_{ticker}")
+            entry_price = int(round(float(selected["yes_ask_cents"] if side_choice == "YES" else 100 - selected["yes_bid_cents"])))
+            max_contracts_by_cost = max(1, min(MAX_CONTRACTS, MAX_TRADE_CENTS // max(entry_price, 1)))
+            planner_columns = st.columns([1, 2])
+            planner_columns[0].metric("Current estimated buy price", f"{entry_price}¢ per contract")
+            contracts = planner_columns[1].number_input("Number of contracts", min_value=1, max_value=max_contracts_by_cost, value=1, step=1, key=f"planner_contracts_{ticker}_{side_choice}")
+            entry_cost = entry_price * int(contracts)
+            winning_payout = 100 * int(contracts)
+            max_profit = winning_payout - entry_cost
+            scenario_df = pd.DataFrame({"Outcome": [f"{side_choice} wins", f"{side_choice} loses"], "Simulated P/L ($)": [max_profit / 100, -entry_cost / 100]})
+            result_columns = st.columns(4)
+            result_columns[0].metric("Estimated cost", money(entry_cost))
+            result_columns[1].metric("Payout if correct", money(winning_payout))
+            result_columns[2].metric("Potential profit", money(max_profit))
+            result_columns[3].metric("Maximum loss", money(entry_cost))
+            st.bar_chart(scenario_df.set_index("Outcome"))
+            st.markdown(f"**Break-even price:** {entry_price}% before fees. The event would need to occur at least this often just to break even at this price, before fees and execution costs.")
+            st.info(f"At {entry_price}¢, {int(contracts)} contract(s) cost {money(entry_cost)}. If the selected side wins, the payout is {money(winning_payout)} and the estimated profit is {money(max_profit)}. If it loses, the estimated loss is {money(entry_cost)}. Actual fills, fees and slippage can change these numbers.")
+            st.caption("The research score is not a recommendation to buy YES or NO. Compare the official rules, current quotes, source quality and your own view before deciding.")
+
             detail_tabs = st.tabs(["Overview", "Score breakdown", "Price history"])
             with detail_tabs[0]:
                 info_columns = st.columns(3)
@@ -580,6 +605,31 @@ if page == "1. Find markets":
 # ---------------------------------------------------------------------------
 # News evidence desk — headline discovery, not automated claim verification.
 # ---------------------------------------------------------------------------
+elif page == "6. AI research & controls":
+    st.markdown('<div class="section-kicker">AUTOMATION / PERMISSION GATE</div>', unsafe_allow_html=True)
+    st.header("AI research & controls")
+    st.write("This is the control-room plan for the next stage. The current app does not contain an AI model, and it will not pretend a market-quality score is an AI forecast.")
+    st.warning("AI access to Kalshi market data is gated. Do not send Kalshi prices, order books, rules or account data to an AI service unless Kalshi has confirmed in writing that this use is permitted.")
+    st.subheader("What the research assistant is intended to do")
+    st.markdown("""
+    - Build a research brief from permitted independent sources.
+    - Separate confirmed facts, disputed claims, forecasts and unknowns.
+    - Show source links, publication dates and conflicting evidence.
+    - Explain the YES and NO contract terms in plain English.
+    - Calculate entry cost, payout, maximum loss and break-even price from displayed quotes.
+    - Show why a market was surfaced without presenting a score as a probability of winning.
+    """)
+    st.subheader("What the control system may do")
+    st.markdown("""
+    - Refresh public data and prepare research reports.
+    - Create and monitor simulated practice positions.
+    - Alert you when a quote, spread or market status changes.
+    - Require an explicit confirmation before any future demo-only order action.
+    """)
+    st.error("Real-money autonomous trading is not enabled. The AI will not be allowed to place, change or cancel live-money orders.")
+    st.info("Next engineering gates: confirm Kalshi's written AI/data permission; select and securely configure an AI provider; build source-grounded research with citations; test it against known examples; then add demo-only controls with hard risk limits and a confirmation screen.")
+
+
 elif page == "5. News & context":
     st.markdown('<div class="section-kicker">External context</div>', unsafe_allow_html=True)
     st.header("News evidence desk")
@@ -913,7 +963,7 @@ else:
     st.markdown(
         """
         - **No real trading:** the app has no trading key, no order-entry function and no connection to a personal Kalshi account.
-        - **No prediction engine yet:** the current score is a market-quality heuristic. It does not autonomously browse news, form event forecasts, or learn a winning strategy.
+        - **No prediction engine yet:** the current score is a market-quality heuristic. The AI research and controls page describes planned capabilities; no AI model or autonomous trading is active.
         - **Quotes can be incomplete:** markets without valid two-sided quotes are omitted from rankings. Additional order-book checks are bounded to a sample of high-activity listings.
         - **Fees are not modeled:** simulated outcomes do not include exchange fees, slippage or whether an actual order would have filled.
         - **Storage:** paper positions are kept in a local SQLite file. Download the CSV backup regularly; an external persistent database is not configured.
