@@ -58,3 +58,86 @@ $$;
 
 revoke all on function public.delete_my_account() from public;
 grant execute on function public.delete_my_account() to authenticated;
+
+-- Private usage counters protect the shared free AI provider key from abuse.
+create table if not exists public.ai_usage_global (
+    id smallint primary key check (id = 1),
+    request_date date not null,
+    request_count integer not null default 0
+);
+
+create table if not exists public.ai_usage_by_user (
+    user_id uuid not null references auth.users(id) on delete cascade,
+    request_date date not null,
+    request_count integer not null default 0,
+    last_request_at timestamptz,
+    primary key (user_id, request_date)
+);
+
+alter table public.ai_usage_global enable row level security;
+alter table public.ai_usage_by_user enable row level security;
+revoke all on public.ai_usage_global from anon, authenticated;
+revoke all on public.ai_usage_by_user from anon, authenticated;
+
+create or replace function public.claim_ai_research_request()
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+    requester uuid;
+    global_date date;
+    global_count integer;
+    user_count integer;
+    last_used timestamptz;
+begin
+    requester := auth.uid();
+    if requester is null then
+        return false;
+    end if;
+
+    insert into public.ai_usage_global (id, request_date, request_count)
+    values (1, current_date, 0)
+    on conflict (id) do nothing;
+
+    select request_date, request_count
+      into global_date, global_count
+      from public.ai_usage_global
+     where id = 1
+     for update;
+
+    if global_date = current_date and global_count >= 80 then
+        return false;
+    end if;
+
+    insert into public.ai_usage_by_user (user_id, request_date, request_count, last_request_at)
+    values (requester, current_date, 0, null)
+    on conflict (user_id, request_date) do nothing;
+
+    select request_count, last_request_at
+      into user_count, last_used
+      from public.ai_usage_by_user
+     where user_id = requester and request_date = current_date
+     for update;
+
+    if user_count >= 5 or (last_used is not null and last_used > now() - interval '60 seconds') then
+        return false;
+    end if;
+
+    update public.ai_usage_global
+       set request_date = current_date,
+           request_count = case when global_date = current_date then global_count + 1 else 1 end
+     where id = 1;
+
+    update public.ai_usage_by_user
+       set request_count = user_count + 1,
+           last_request_at = now()
+     where user_id = requester and request_date = current_date;
+
+    return true;
+end;
+$$;
+
+revoke all on function public.claim_ai_research_request() from public;
+grant execute on function public.claim_ai_research_request() to authenticated;
