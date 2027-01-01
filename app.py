@@ -751,28 +751,80 @@ if page == "1. Find markets":
 # News evidence desk — headline discovery, not automated claim verification.
 # ---------------------------------------------------------------------------
 elif page == "6. AI research & controls":
-    st.markdown('<div class="section-kicker">AUTOMATION / PERMISSION GATE</div>', unsafe_allow_html=True)
-    st.header("AI research & controls")
-    st.write("This is the control-room plan for the next stage. The current app does not contain an AI model, and it will not pretend a market-quality score is an AI forecast.")
-    st.warning("AI access to Kalshi market data is gated. Do not send Kalshi prices, order books, rules or account data to an AI service unless Kalshi has confirmed in writing that this use is permitted.")
-    st.subheader("What the research assistant is intended to do")
-    st.markdown("""
-    - Build a research brief from permitted independent sources.
-    - Separate confirmed facts, disputed claims, forecasts and unknowns.
-    - Show source links, publication dates and conflicting evidence.
-    - Explain the YES and NO contract terms in plain English.
-    - Calculate entry cost, payout, maximum loss and break-even price from displayed quotes.
-    - Show why a market was surfaced without presenting a score as a probability of winning.
-    """)
-    st.subheader("What the control system may do")
-    st.markdown("""
-    - Refresh public data and prepare research reports.
-    - Create and monitor simulated practice positions.
-    - Alert you when a quote, spread or market status changes.
-    - Require an explicit confirmation before any future demo-only order action.
-    """)
-    st.error("Real-money autonomous trading is not enabled. The AI will not be allowed to place, change or cancel live-money orders.")
-    st.info("Next engineering gates: confirm Kalshi's written AI/data permission; select and securely configure an AI provider; build source-grounded research with citations; test it against known examples; then add demo-only controls with hard risk limits and a confirmation screen.")
+    st.markdown('<div class="section-kicker">AI RESEARCH / INDEPENDENT SOURCES</div>', unsafe_allow_html=True)
+    st.header("AI research desk")
+    st.write(
+        "The assistant can synthesize independent news coverage, highlight conflicting "
+        "evidence and list what remains unknown. It does not produce betting picks or "
+        "probabilities, and it does not access Kalshi market data."
+    )
+    st.warning(
+        "Do not paste Kalshi contract wording, prices, order books, account details or "
+        "other Kalshi data here. AI use of Kalshi Data is disabled pending Kalshi's "
+        "prior written authorization."
+    )
+    ai_config = st.secrets.get("ai", {})
+    groq_api_key = ai_config.get("groq_api_key", "") if hasattr(ai_config, "get") else ""
+    if not groq_api_key:
+        st.info(
+            "AI is not connected yet. The no-cost beta option is a Groq Free API key, "
+            "subject to the provider's published rate limits. Add it privately in "
+            "Streamlit Cloud → Settings → Secrets; never put it in GitHub."
+        )
+        st.code('[ai]\ngroq_api_key = "YOUR_GROQ_API_KEY"')
+        st.caption("The application does not upgrade a provider account or enable paid billing.")
+    else:
+        st.success("AI research provider configured.")
+        with st.form("independent_ai_research"):
+            topic = st.text_input(
+                "Independent news topic",
+                placeholder="Example: latest U.S. inflation report",
+                help="Enter a general news topic, not Kalshi contract text or trading data.",
+            )
+            run_ai = st.form_submit_button("Research this topic", type="primary")
+        if run_ai:
+            if not topic.strip():
+                st.warning("Enter a topic first.")
+            else:
+                try:
+                    articles = load_news_headlines(topic.strip())[:8]
+                    if not articles:
+                        st.info("No independent news headlines were found. Try a broader topic.")
+                    else:
+                        from ai_research import summarize_external_news
+                        result = summarize_external_news(topic.strip(), articles, groq_api_key)
+                        st.session_state["ai_research_result"] = result
+                        st.session_state["ai_research_articles"] = articles
+                        st.session_state["ai_research_topic"] = topic.strip()
+                except Exception:
+                    st.error(
+                        "The AI research request could not be completed. The provider may "
+                        "be rate-limited or temporarily unavailable. No trade was placed."
+                    )
+        if st.session_state.get("ai_research_result"):
+            st.subheader("Research brief")
+            st.caption("Topic: " + st.session_state.get("ai_research_topic", ""))
+            st.markdown(st.session_state["ai_research_result"])
+            st.subheader("Sources reviewed")
+            for index, article in enumerate(st.session_state.get("ai_research_articles", []), start=1):
+                with st.container(border=True):
+                    st.write(f"[{index}] {article.get('title', 'Untitled')}")
+                    st.caption(
+                        f"{article.get('source_name', 'Unknown source')} · "
+                        f"{article.get('published_at') or 'Publication date unavailable'}"
+                    )
+                    st.link_button("Open original source", article["link"])
+    st.divider()
+    st.subheader("Automation status")
+    status_cols = st.columns(3)
+    status_cols[0].metric("AI on independent news", "Optional")
+    status_cols[1].metric("Kalshi market-data AI", "Disabled")
+    status_cols[2].metric("Live order automation", "Disabled")
+    st.markdown(
+        "**Next authorization gates:** Kalshi ISV/technology-vendor approval, data license, "
+        "and explicit written approval for any AI use of Kalshi data. Live orders also need "
+        "account-level permission, independent risk limits, reconciliation, and emergency stop."
+    )
 
 
 elif page == "5. News & context":
@@ -878,7 +930,49 @@ elif page == "2. Practice trades":
     )
 
     if markets.empty:
-        st.info("The scanner needs valid market quotes before it can estimate a simulated entry price.")
+        st.info(
+            "Live Kalshi quotes are currently unavailable while product approvals are pending. "
+            "You can still practice with a manually entered event label and reference price."
+        )
+        with st.form("manual_practice_position"):
+            manual_label = st.text_input("Event or practice contract label")
+            manual_side = st.radio("Side", ["YES", "NO"], horizontal=True, key="manual_paper_side")
+            manual_price = st.number_input(
+                "Practice entry price (¢)",
+                min_value=1,
+                max_value=99,
+                value=50,
+                step=1,
+            )
+            manual_contracts = st.number_input(
+                "Number of practice contracts",
+                min_value=1,
+                max_value=MAX_CONTRACTS,
+                value=1,
+                step=1,
+            )
+            manual_submit = st.form_submit_button("Save practice position", type="primary")
+        st.caption("Manual prices are user-entered examples, not live quotes or execution offers.")
+        if manual_submit:
+            if not manual_label.strip():
+                st.error("Enter an event or practice label.")
+            else:
+                try:
+                    allowed, reason = check_trade(
+                        int(manual_price), int(manual_contracts),
+                        get_trades(user_id, client=supabase_client),
+                    )
+                    if not allowed:
+                        st.error(reason)
+                    else:
+                        trade_id = open_trade(
+                            manual_label.strip(), manual_side, int(manual_price),
+                            int(manual_contracts), user_id=user_id, client=supabase_client,
+                        )
+                        st.success(f"Practice position #{trade_id} was saved.")
+                        st.rerun()
+                except ValueError as error:
+                    st.error(str(error))
     else:
         st.subheader("Open a simulated position")
         market_by_ticker = markets.set_index("ticker", drop=False)
