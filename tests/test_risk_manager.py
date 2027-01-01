@@ -24,8 +24,8 @@ class RiskManagerTests(unittest.TestCase):
         self.assertIn("Contract limit", message)
 
     def test_rejects_trade_over_total_exposure_limit(self):
-        trades = [trade(50, 300)]
-        allowed, message = check_trade(50, 101, trades)
+        trades = [trade(50, 311)]
+        allowed, message = check_trade(99, 50, trades)
         self.assertFalse(allowed)
         self.assertIn("200", message)
 
