@@ -1,4 +1,4 @@
-# Terms of Use Template — Kalshi AI Research Desk
+# Terms of Use Template — AI Research Predictions Research Desk
 
 **Draft only. Do not publish without completing placeholders and obtaining legal review.**
 
