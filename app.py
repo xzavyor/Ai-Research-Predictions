@@ -1,9 +1,18 @@
+from datetime import datetime, timezone
+
 import pandas as pd
 import streamlit as st
 
-from kalshi_client import get_open_markets, get_market_history, add_orderbook_quotes
+from kalshi_client import (
+    add_orderbook_quotes,
+    get_market_history,
+    get_open_markets,
+)
 from paper_trader import get_trades, open_trade, settle_trade
 from risk_manager import (
+    MAX_CONTRACTS,
+    MAX_EXPOSURE_CENTS,
+    MAX_TRADE_CENTS,
     STARTING_BALANCE_CENTS,
     calculate_exposure,
     check_trade,
@@ -12,226 +21,703 @@ from risk_manager import (
 from strategy import analyze_markets
 
 
-st.set_page_config(page_title="Kalshi AI Research", page_icon="📊", layout="wide")
-st.title("Kalshi AI — Research & Paper Trading")
-st.caption("Public market data • Transparent research rankings • Simulated positions only")
-st.warning(
-    "Paper trading only. This app never places real orders. Research scores are "
-    "market-quality rankings, not predictions, probabilities of winning, or financial advice."
+# ---------------------------------------------------------------------------
+# Page setup and visual system
+# ---------------------------------------------------------------------------
+st.set_page_config(
+    page_title="Kalshi AI Research Desk",
+    page_icon="📊",
+    layout="wide",
+    initial_sidebar_state="expanded",
+)
+
+st.markdown(
+    """
+    <style>
+      .block-container { padding-top: 1.5rem; padding-bottom: 3rem; }
+      .hero-panel {
+        padding: 1.35rem 1.5rem;
+        border: 1px solid rgba(128, 150, 190, 0.24);
+        border-radius: 18px;
+        background: linear-gradient(115deg, rgba(42, 91, 166, 0.18), rgba(25, 32, 48, 0.20));
+        margin-bottom: 1rem;
+      }
+      .hero-kicker {
+        color: #74A7FF; font-size: 0.76rem; font-weight: 700;
+        letter-spacing: 0.12em; text-transform: uppercase;
+      }
+      .hero-title {
+        font-size: clamp(1.65rem, 4vw, 2.5rem); line-height: 1.08;
+        font-weight: 800; margin: 0.35rem 0 0.45rem 0;
+      }
+      .hero-subtitle { opacity: 0.78; font-size: 1rem; margin: 0; }
+      .section-kicker {
+        color: #74A7FF; font-size: 0.72rem; font-weight: 700;
+        letter-spacing: 0.10em; text-transform: uppercase;
+      }
+      div[data-testid="stMetric"] {
+        border: 1px solid rgba(128, 150, 190, 0.20);
+        border-radius: 14px; padding: 0.8rem 0.95rem;
+        background: rgba(120, 140, 180, 0.055);
+      }
+      div[data-testid="stMetricLabel"] { opacity: 0.78; }
+      div[data-testid="stDataFrame"] { border-radius: 12px; overflow: hidden; }
+      .small-muted { opacity: 0.70; font-size: 0.82rem; }
+    </style>
+    """,
+    unsafe_allow_html=True,
 )
 
 
-@st.cache_data(ttl=60, show_spinner="Loading public Kalshi markets…")
-def load_markets():
-    markets = get_open_markets(limit=1000, max_pages=10)
-    # Fetch order books for a bounded sample; market-list quote fields can be empty.
-    return add_orderbook_quotes(markets[:1000])
+def render_hero():
+    st.markdown(
+        """
+        <div class="hero-panel">
+          <div class="hero-kicker">Public market data · Research workspace</div>
+          <div class="hero-title">Kalshi AI Research Desk</div>
+          <p class="hero-subtitle">
+            Explore market activity, compare quote quality, and practice with
+            simulated positions — without placing real orders.
+          </p>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+    st.warning(
+        "SIMULATION ONLY — This app does not place orders or connect to a Kalshi "
+        "trading account. Research scores describe observable market quality; "
+        "they are not forecasts, probabilities of winning, or financial advice."
+    )
 
 
-@st.cache_data(ttl=300, show_spinner=False)
-def load_market_history(ticker):
-    return get_market_history(ticker, period_interval=60)
+def money(cents):
+    return f"\${float(cents) / 100:,.2f}"
+
+
+def market_activity(market):
+    for key in ("volume_24h_fp", "volume_24h", "volume_fp", "volume"):
+        try:
+            value = float(market.get(key) or 0)
+            if pd.notna(value):
+                return max(0.0, value)
+        except (TypeError, ValueError):
+            continue
+    return 0.0
 
 
 def trades_frame():
     rows = get_trades()
-    columns = ["id", "ticker", "side", "entry_price", "contracts", "status", "result", "created_at"]
+    columns = [
+        "id", "ticker", "side", "entry_price", "contracts",
+        "status", "result", "created_at",
+    ]
     return pd.DataFrame(rows, columns=columns) if rows else pd.DataFrame(columns=columns)
 
 
-def money(cents):
-    return f"${cents / 100:,.2f}"
+# ---------------------------------------------------------------------------
+# Market data: 10 pages of listings, plus a bounded order-book fallback.
+# The public market-list endpoint can contain empty quote placeholders. When
+# that happens, check up to 300 high-activity markets via batch orderbooks.
+# ---------------------------------------------------------------------------
+@st.cache_data(ttl=90, show_spinner="Loading open markets and checking quotes…")
+def load_market_data():
+    all_markets = get_open_markets(limit=1000, max_pages=10)
+    initial_rankings = analyze_markets(all_markets)
+    already_quoted = set(initial_rankings["ticker"].astype(str)) if not initial_rankings.empty else set()
+
+    missing_quotes = [
+        market for market in all_markets
+        if market.get("ticker") and str(market.get("ticker")) not in already_quoted
+    ]
+    missing_quotes.sort(key=market_activity, reverse=True)
+
+    # Three bounded calls at most (100 tickers per request). This avoids
+    # issuing one request per market while focusing on the most active listings.
+    orderbook_candidates = missing_quotes[:300]
+    orderbooks_checked = 0
+    orderbook_error = ""
+    if orderbook_candidates:
+        try:
+            enriched = add_orderbook_quotes(orderbook_candidates, batch_size=100)
+            replacements = {
+                str(market.get("ticker")): market
+                for market in enriched
+                if market.get("ticker")
+            }
+            all_markets = [
+                replacements.get(str(market.get("ticker")), market)
+                for market in all_markets
+            ]
+            orderbooks_checked = len(orderbook_candidates)
+        except Exception as error:
+            orderbook_error = f"{type(error).__name__}: {error}"
+
+    final_rankings = analyze_markets(all_markets)
+    return {
+        "markets": all_markets,
+        "markets_loaded": len(all_markets),
+        "orderbooks_checked": orderbooks_checked,
+        "markets_with_quotes": len(final_rankings),
+        "list_quote_markets": len(initial_rankings),
+        "orderbook_error": orderbook_error,
+        "refreshed_at": datetime.now(timezone.utc).isoformat(),
+    }
 
 
+@st.cache_data(ttl=300, show_spinner="Loading recent market history…")
+def load_market_history(ticker):
+    return get_market_history(ticker, period_interval=60)
+
+
+def history_frame(candles):
+    points = []
+    for candle in candles:
+        price_data = candle.get("price") or candle.get("yes_bid") or candle.get("yes_ask") or {}
+        if not isinstance(price_data, dict):
+            continue
+
+        close_dollars = price_data.get("close_dollars")
+        close_legacy = price_data.get("close")
+        try:
+            if close_dollars not in (None, ""):
+                close_cents = float(close_dollars) * 100
+            elif close_legacy not in (None, ""):
+                legacy_value = float(close_legacy)
+                close_cents = legacy_value if abs(legacy_value) > 1 else legacy_value * 100
+            else:
+                continue
+
+            timestamp = candle.get("end_period_ts")
+            if timestamp is None or not 0 <= close_cents <= 100:
+                continue
+            points.append({
+                "Time": pd.to_datetime(timestamp, unit="s", utc=True),
+                "Market price (¢)": close_cents,
+            })
+        except (TypeError, ValueError, OverflowError):
+            continue
+
+    if not points:
+        return pd.DataFrame()
+    return pd.DataFrame(points).drop_duplicates("Time").set_index("Time").sort_index()
+
+
+# ---------------------------------------------------------------------------
+# Sidebar navigation and data refresh
+# ---------------------------------------------------------------------------
 with st.sidebar:
-    st.title("Navigation")
-    page = st.radio("Go to", ["Market Scanner", "Paper Trading", "Performance", "How it works"])
-    if st.button("Refresh market data", use_container_width=True):
-        load_markets.clear()
-        st.rerun()
+    st.markdown("## 📊 Research Desk")
+    page = st.radio(
+        "Choose a section",
+        [
+            "🔎 Market scanner",
+            "🧪 Paper trading",
+            "📈 Performance",
+            "📘 Beginner guide",
+        ],
+        label_visibility="collapsed",
+    )
+    st.divider()
+    refresh_clicked = st.button("↻ Refresh market data", use_container_width=True)
+    st.caption("Market listings are cached for 90 seconds.")
+    st.caption("No account login or trading key is used.")
+
+if refresh_clicked:
+    load_market_data.clear()
+    load_market_history.clear()
+    st.rerun()
+
+render_hero()
 
 try:
-    raw_markets = load_markets()
+    data = load_market_data()
+    raw_markets = data["markets"]
     markets = analyze_markets(raw_markets)
+    load_error = ""
 except Exception as error:
-    raw_markets, markets = [], pd.DataFrame()
-    st.error(f"Could not load Kalshi market data: {error}")
-    st.info("Check your connection and try Refresh market data. Existing paper-trade records remain local to the app environment.")
+    data = {
+        "markets_loaded": 0,
+        "orderbooks_checked": 0,
+        "markets_with_quotes": 0,
+        "list_quote_markets": 0,
+        "orderbook_error": "",
+        "refreshed_at": "",
+    }
+    raw_markets = []
+    markets = pd.DataFrame()
+    load_error = f"{type(error).__name__}: {error}"
 
-if page == "Market Scanner":
+if load_error:
+    st.error("Market data could not be loaded.")
+    st.code(load_error)
+    st.info(
+        "Use Refresh market data to retry. The paper-trading records are separate "
+        "from the live market feed."
+    )
+
+if data.get("refreshed_at"):
+    try:
+        refresh_time = pd.to_datetime(data["refreshed_at"], utc=True).strftime("%b %d, %Y · %I:%M:%S %p UTC")
+    except (TypeError, ValueError):
+        refresh_time = "Unknown"
+else:
+    refresh_time = "Not available"
+
+
+# ---------------------------------------------------------------------------
+# Market scanner
+# ---------------------------------------------------------------------------
+if page == "🔎 Market scanner":
+    st.markdown('<div class="section-kicker">Discover and compare</div>', unsafe_allow_html=True)
     st.header("Market scanner")
-    c1, c2, c3 = st.columns(3)
-    c1.metric("Markets checked", f"{len(raw_markets):,}")
-    c2.metric("Markets with usable quotes", f"{len(markets):,}")
-    c3.metric("Research candidates", f"{min(10, len(markets)):,}")
+    st.write(
+        "Start here to see which open markets currently have both a YES bid and "
+        "a YES ask. A market without both quotes is left out of the ranking."
+    )
+
+    metric_columns = st.columns(4)
+    metric_columns[0].metric("Open markets loaded", f"{data['markets_loaded']:,}")
+    metric_columns[1].metric("Two-sided quotes", f"{len(markets):,}")
+    metric_columns[2].metric("Order books checked", f"{data['orderbooks_checked']:,}")
+    metric_columns[3].metric("Top rows shown", f"{min(10, len(markets)):,}")
+    st.caption(f"Last refresh: {refresh_time}")
+
+    if data.get("orderbook_error"):
+        st.warning(
+            "The market list loaded, but the additional order-book check had an issue. "
+            "Some markets may be missing from the ranking."
+        )
+        with st.expander("See data connection detail"):
+            st.code(data["orderbook_error"])
 
     if markets.empty:
-        st.info("No markets with valid YES bid and ask quotes were returned.")
+        st.info(
+            "The market list loaded, but no valid two-sided YES quotes were found "
+            "in the checked sample. This is a data-coverage issue, not evidence "
+            "that Kalshi has no open markets."
+        )
+        st.markdown(
+            "**What was checked**\n"
+            f"- Open market listings loaded: {data['markets_loaded']:,}\n"
+            f"- Additional order books checked: {data['orderbooks_checked']:,}\n"
+            "- A market is ranked only when both sides of its YES quote are valid."
+        )
+        st.button(
+            "Try loading the market data again",
+            on_click=lambda: (load_market_data.clear(), load_market_history.clear()),
+        )
     else:
-        search = st.text_input("Search market titles or tickers")
-        filtered = markets
-        if search.strip():
-            mask = (
-                markets["title"].astype(str).str.contains(search, case=False, na=False) |
-                markets["ticker"].astype(str).str.contains(search, case=False, na=False)
+        with st.container(border=True):
+            st.markdown("**Find a market**")
+            search = st.text_input(
+                "Search by event name or ticker",
+                placeholder="Example: basketball, inflation, KX...",
+                help="Type a word or ticker fragment. Leave blank to see every ranked market.",
             )
-            filtered = markets[mask]
+            filter_columns = st.columns([1, 1])
+            max_volume = int(max(0, markets["volume_24h"].max()))
+            min_volume = filter_columns[0].number_input(
+                "Minimum 24-hour volume",
+                min_value=0,
+                max_value=max_volume,
+                value=0,
+                step=1,
+            )
+            sort_choice = filter_columns[1].selectbox(
+                "Sort results by",
+                [
+                    "Research score",
+                    "Highest 24-hour volume",
+                    "Tightest spread",
+                    "Nearest closing time",
+                ],
+            )
 
-        st.subheader("Ranked research candidates")
-        st.caption("Higher scores indicate stronger observable activity, depth and quote quality — not a better chance of winning.")
-        shown_columns = [
-            "research_score", "title", "ticker", "midpoint_cents",
-            "spread_cents", "volume_24h", "open_interest", "research_note"
-        ]
-        st.dataframe(
-            filtered[shown_columns],
-            use_container_width=True,
-            hide_index=True,
-            column_config={
-                "research_score": st.column_config.ProgressColumn("Research score", min_value=0, max_value=100, format="%.1f"),
-                "midpoint_cents": st.column_config.NumberColumn("YES midpoint", format="%.1f¢"),
-                "spread_cents": st.column_config.NumberColumn("Spread", format="%.1f¢"),
-                "volume_24h": st.column_config.NumberColumn("24h volume", format="%d"),
-                "open_interest": st.column_config.NumberColumn("Open interest", format="%d"),
-            },
+        filtered = markets.copy()
+        if search.strip():
+            title_match = filtered["title"].astype(str).str.contains(search.strip(), case=False, regex=False, na=False)
+            ticker_match = filtered["ticker"].astype(str).str.contains(search.strip(), case=False, regex=False, na=False)
+            filtered = filtered[title_match | ticker_match]
+        filtered = filtered[filtered["volume_24h"] >= float(min_volume)]
+
+        if sort_choice == "Highest 24-hour volume":
+            filtered = filtered.sort_values(["volume_24h", "research_score"], ascending=[False, False])
+        elif sort_choice == "Tightest spread":
+            filtered = filtered.sort_values(["spread_cents", "research_score"], ascending=[True, False])
+        elif sort_choice == "Nearest closing time":
+            filtered = filtered.sort_values("hours_to_close", ascending=True, na_position="last")
+        else:
+            filtered = filtered.sort_values("research_score", ascending=False)
+
+        st.caption(
+            f"Showing {len(filtered):,} matching markets. The score ranks observable "
+            "market activity and quote quality — it does not rank the chance of an outcome."
         )
 
-        if not filtered.empty:
-            st.subheader("Market detail")
-            ticker = st.selectbox("Choose a market", filtered["ticker"].tolist(), format_func=lambda value: filtered.loc[filtered["ticker"] == value, "title"].iloc[0])
-            selected = filtered.loc[filtered["ticker"] == ticker].iloc[0]
-            a, b, c, d = st.columns(4)
-            a.metric("YES bid", f"{selected['yes_bid_cents']:.0f}¢")
-            b.metric("YES ask", f"{selected['yes_ask_cents']:.0f}¢")
-            c.metric("YES midpoint", f"{selected['midpoint_cents']:.1f}¢")
-            d.metric("Spread", f"{selected['spread_cents']:.1f}¢")
-            st.write(f"**Research note:** {selected['research_note']}")
-            st.write("**Score components**")
-            st.dataframe(pd.DataFrame({
-                "Component": ["Activity (35%)", "Depth (25%)", "Quote quality (25%)", "Price balance (15%)"],
-                "Score": [selected["activity_score"], selected["depth_score"], selected["quote_quality_score"], selected["price_balance_score"]],
-            }), hide_index=True, use_container_width=True)
+        if filtered.empty:
+            st.info("No markets match those filters. Clear the search or lower the volume filter.")
+        else:
+            display_columns = [
+                "research_score", "title", "ticker", "midpoint_cents",
+                "spread_cents", "volume_24h", "open_interest",
+            ]
+            st.dataframe(
+                filtered[display_columns].head(100),
+                use_container_width=True,
+                hide_index=True,
+                column_config={
+                    "research_score": st.column_config.ProgressColumn(
+                        "Research score", min_value=0, max_value=100, format="%.1f"
+                    ),
+                    "midpoint_cents": st.column_config.NumberColumn("YES midpoint", format="%.1f¢"),
+                    "spread_cents": st.column_config.NumberColumn("Spread", format="%.1f¢"),
+                    "volume_24h": st.column_config.NumberColumn("24h volume", format="%.0f"),
+                    "open_interest": st.column_config.NumberColumn("Open interest", format="%.0f"),
+                },
+            )
+            if len(filtered) > 100:
+                st.caption("The table shows the first 100 rows. Use search and filters to narrow the list.")
 
-            st.subheader("Recent price history")
-            try:
-                history = load_market_history(ticker)
-                candles = history.get("candlesticks", [])
-                points = []
-                for candle in candles:
-                    price_data = candle.get("price") or candle.get("yes_bid") or {}
-                    close = price_data.get("close_dollars", price_data.get("close"))
-                    timestamp = candle.get("end_period_ts")
-                    if close is not None and timestamp is not None:
-                        points.append({
-                            "Time": pd.to_datetime(timestamp, unit="s", utc=True),
-                            "Market price (¢)": float(close) * 100,
-                        })
-                if points:
-                    history_df = pd.DataFrame(points).set_index("Time").sort_index()
-                    st.line_chart(history_df)
-                    if len(history_df) > 1:
-                        change = history_df["Market price (¢)"].iloc[-1] - history_df["Market price (¢)"].iloc[0]
-                        st.caption(f"Observed 7-day hourly market-price change: {change:+.1f}¢. Historical movement is descriptive, not a forecast.")
+            st.divider()
+            st.subheader("Market details")
+            ticker = st.selectbox(
+                "Choose a market to inspect",
+                filtered["ticker"].astype(str).tolist(),
+                format_func=lambda value: filtered.loc[filtered["ticker"].astype(str) == value, "title"].iloc[0],
+            )
+            selected = filtered.loc[filtered["ticker"].astype(str) == ticker].iloc[0]
+
+            st.markdown(f"### {selected['title']}")
+            st.caption(f"Market ticker: {ticker}")
+            price_columns = st.columns(4)
+            price_columns[0].metric("YES bid", f"{selected['yes_bid_cents']:.1f}¢")
+            price_columns[1].metric("YES ask", f"{selected['yes_ask_cents']:.1f}¢")
+            price_columns[2].metric("YES midpoint", f"{selected['midpoint_cents']:.1f}¢")
+            price_columns[3].metric("Bid–ask spread", f"{selected['spread_cents']:.1f}¢")
+
+            detail_tabs = st.tabs(["Overview", "Score breakdown", "Price history"])
+            with detail_tabs[0]:
+                info_columns = st.columns(3)
+                info_columns[0].metric("24-hour volume", f"{selected['volume_24h']:,.0f}")
+                info_columns[1].metric("Open interest", f"{selected['open_interest']:,.0f}")
+                if pd.notna(selected["hours_to_close"]):
+                    info_columns[2].metric("Hours to close", f"{selected['hours_to_close']:,.1f}")
                 else:
-                    st.info("No candlestick history was returned for this market.")
-            except Exception as error:
-                st.info(f"Historical candles are unavailable for this market: {error}")
+                    info_columns[2].metric("Hours to close", "Not listed")
+                st.info(str(selected["research_note"]))
+                market_record = next(
+                    (item for item in raw_markets if str(item.get("ticker")) == ticker),
+                    {},
+                )
+                rules = market_record.get("rules_primary") or market_record.get("rules") or ""
+                secondary_rules = market_record.get("rules_secondary") or ""
+                with st.expander("Read the market rules"):
+                    if rules:
+                        st.write(rules)
+                    else:
+                        st.write("No primary rules text was included in the market-list response.")
+                    if secondary_rules:
+                        st.write("**Additional rules**")
+                        st.write(secondary_rules)
+                    st.caption("Always verify the official market rules before interpreting a contract.")
 
-elif page == "Paper Trading":
+            with detail_tabs[1]:
+                st.write("Each component contributes to the overall market-quality ranking.")
+                component_df = pd.DataFrame({
+                    "Component": ["Activity", "Depth", "Quote quality", "Price balance"],
+                    "Weight": ["35%", "25%", "25%", "15%"],
+                    "Score": [
+                        selected["activity_score"],
+                        selected["depth_score"],
+                        selected["quote_quality_score"],
+                        selected["price_balance_score"],
+                    ],
+                    "Meaning": [
+                        "Recent and lifetime trading activity",
+                        "Open interest and reported liquidity",
+                        "Tighter bid–ask spreads score higher",
+                        "Avoids automatically favoring extreme prices",
+                    ],
+                })
+                st.dataframe(component_df, use_container_width=True, hide_index=True)
+                st.caption(
+                    "Scores are relative rankings within the scanned sample. "
+                    "They are not forecasts or calibrated probabilities."
+                )
+
+            with detail_tabs[2]:
+                try:
+                    history = load_market_history(ticker)
+                    chart = history_frame(history.get("candlesticks", []))
+                    if chart.empty:
+                        st.info("No usable hourly price history was returned for this market.")
+                    else:
+                        st.line_chart(chart)
+                        if len(chart) > 1:
+                            change = chart["Market price (¢)"].iloc[-1] - chart["Market price (¢)"].iloc[0]
+                            st.caption(
+                                f"Observed change across the displayed history: {change:+.1f}¢. "
+                                "Past movement is descriptive, not a forecast."
+                            )
+                except Exception as error:
+                    st.info(f"Price history is unavailable right now: {type(error).__name__}: {error}")
+
+
+# ---------------------------------------------------------------------------
+# Paper trading
+# ---------------------------------------------------------------------------
+elif page == "🧪 Paper trading":
+    st.markdown('<div class="section-kicker">Practice without real orders</div>', unsafe_allow_html=True)
     st.header("Paper trading")
-    st.caption("Positions are simulated and stored in a local SQLite database.")
-    df = trades_frame()
-    exposure = calculate_exposure(df.itertuples(index=False, name=None)) if not df.empty else 0
-    available = get_available_balance(df.itertuples(index=False, name=None)) if not df.empty else STARTING_BALANCE_CENTS
-    a, b, c = st.columns(3)
-    a.metric("Starting paper balance", money(STARTING_BALANCE_CENTS))
-    b.metric("Open exposure", money(exposure))
-    c.metric("Available paper balance", money(available))
-    st.caption("Limits: $50 per trade • $200 total open exposure • 50 contracts maximum.")
+    st.write(
+        "A paper position is a practice record. It does not send an order to Kalshi "
+        "and does not use real money."
+    )
+
+    current_trades = get_trades()
+    exposure = calculate_exposure(current_trades)
+    available = get_available_balance(current_trades)
+    remaining_exposure = max(0, MAX_EXPOSURE_CENTS - exposure)
+
+    metric_columns = st.columns(4)
+    metric_columns[0].metric("Starting practice balance", money(STARTING_BALANCE_CENTS))
+    metric_columns[1].metric("Open exposure", money(exposure))
+    metric_columns[2].metric("Available simulated balance", money(available))
+    metric_columns[3].metric("Room under exposure cap", money(remaining_exposure))
+    st.caption(
+        f"Practice limits: {money(MAX_TRADE_CENTS)} per position · "
+        f"{money(MAX_EXPOSURE_CENTS)} total open exposure · "
+        f"{MAX_CONTRACTS} contracts maximum."
+    )
 
     if markets.empty:
-        st.info("Market data is unavailable, so a new simulated position cannot be opened.")
+        st.info("The scanner needs valid market quotes before it can estimate a simulated entry price.")
     else:
-        with st.form("open_paper_trade"):
-            ticker = st.selectbox("Market", markets["ticker"].tolist(), format_func=lambda value: markets.loc[markets["ticker"] == value, "title"].iloc[0])
-            side = st.radio("Position", ["YES", "NO"], horizontal=True)
-            selected = markets.loc[markets["ticker"] == ticker].iloc[0]
-            price = int(selected["yes_ask_cents"]) if side == "YES" else 100 - int(selected["yes_bid_cents"])
-            contracts = st.number_input("Contracts", min_value=1, max_value=50, value=1, step=1)
-            st.write(f"Estimated simulated cost: **{money(price * int(contracts))}** at {price}¢ per contract")
-            submitted = st.form_submit_button("Open paper position")
-        if submitted:
-            current = get_trades()
-            allowed, reason = check_trade(price, int(contracts), current)
+        st.subheader("Open a simulated position")
+        market_by_ticker = markets.set_index("ticker", drop=False)
+        ticker = st.selectbox(
+            "1. Choose a market",
+            markets["ticker"].astype(str).tolist(),
+            format_func=lambda value: str(market_by_ticker.loc[value, "title"]),
+            key="paper_market",
+        )
+        side = st.radio("2. Choose a side", ["YES", "NO"], horizontal=True, key="paper_side")
+        selected = market_by_ticker.loc[ticker]
+        if isinstance(selected, pd.DataFrame):
+            selected = selected.iloc[0]
+
+        if side == "YES":
+            price = int(round(float(selected["yes_ask_cents"])))
+            price_help = "The simulated YES entry uses the current YES ask."
+        else:
+            price = int(round(100 - float(selected["yes_bid_cents"])))
+            price_help = "The simulated NO entry is estimated as 100¢ minus the current YES bid."
+
+        contracts = st.number_input(
+            "3. Number of contracts",
+            min_value=1,
+            max_value=MAX_CONTRACTS,
+            value=1,
+            step=1,
+            key="paper_contract_count",
+        )
+        estimated_cost = price * int(contracts)
+        st.caption(price_help)
+        cost_columns = st.columns(3)
+        cost_columns[0].metric("Estimated entry price", f"{price}¢")
+        cost_columns[1].metric("Contracts", f"{int(contracts)}")
+        cost_columns[2].metric("Estimated practice cost", money(estimated_cost))
+
+        if st.button("Open simulated position", type="primary", use_container_width=True):
+            allowed, reason = check_trade(price, int(contracts), get_trades())
             if allowed:
                 trade_id = open_trade(ticker, side, price, int(contracts))
-                st.success(f"Paper position #{trade_id} opened.")
+                st.success(f"Practice position #{trade_id} was saved.")
                 st.rerun()
             else:
                 st.error(reason)
 
-    st.subheader("Positions")
+    st.divider()
+    st.subheader("Your positions")
     df = trades_frame()
     if df.empty:
-        st.info("No simulated positions yet.")
+        st.info("No practice positions yet. Open one above to start tracking a simulation.")
     else:
-        st.dataframe(df, use_container_width=True, hide_index=True)
+        view = df.rename(columns={
+            "id": "Position",
+            "ticker": "Market ticker",
+            "side": "Side",
+            "entry_price": "Entry price (¢)",
+            "contracts": "Contracts",
+            "status": "Status",
+            "result": "Simulated P/L (¢)",
+            "created_at": "Created (UTC)",
+        })
+        st.dataframe(view, use_container_width=True, hide_index=True)
+        st.download_button(
+            "Download positions backup (CSV)",
+            data=df.to_csv(index=False).encode("utf-8"),
+            file_name="kalshi_ai_paper_positions.csv",
+            mime="text/csv",
+            use_container_width=True,
+        )
+        st.caption(
+            "Keep a CSV backup of your practice history. This app currently uses a "
+            "local SQLite file; a separate persistent cloud database is not configured."
+        )
+
         open_positions = df[df["status"] == "OPEN"]
         if not open_positions.empty:
-            with st.form("settle_paper_trade"):
-                trade_id = st.selectbox("Position to settle", open_positions["id"].tolist())
-                outcome = st.selectbox("Confirmed market outcome", ["YES", "NO"])
-                settle = st.form_submit_button("Settle paper position")
-            if settle:
+            st.subheader("Settle a practice position")
+            st.caption("Only settle after you have checked the official Kalshi result.")
+            selected_trade_id = st.selectbox(
+                "Choose an open position",
+                open_positions["id"].astype(int).tolist(),
+                format_func=lambda value: (
+                    f"#{value} · "
+                    f"{open_positions.loc[open_positions['id'] == value, 'ticker'].iloc[0]} · "
+                    f"{open_positions.loc[open_positions['id'] == value, 'side'].iloc[0]}"
+                ),
+            )
+            outcome = st.radio("Official outcome", ["YES", "NO"], horizontal=True, key="settle_outcome")
+            verified = st.checkbox("I checked the official result on Kalshi.")
+            if st.button("Save settlement result", disabled=not verified):
                 try:
-                    profit = settle_trade(int(trade_id), outcome)
-                    st.success(f"Settled. Simulated P/L: {money(profit)}")
+                    result = settle_trade(int(selected_trade_id), outcome)
+                    st.success(f"Position settled. Simulated profit/loss: {money(result)}")
                     st.rerun()
                 except ValueError as error:
                     st.error(str(error))
 
-elif page == "Performance":
-    st.header("Paper-trading performance")
+    st.info(
+        "Practice results do not include exchange fees or guarantee that a real "
+        "order would have filled at the displayed price."
+    )
+
+
+# ---------------------------------------------------------------------------
+# Performance
+# ---------------------------------------------------------------------------
+elif page == "📈 Performance":
+    st.markdown('<div class="section-kicker">Review the practice record</div>', unsafe_allow_html=True)
+    st.header("Performance")
+    st.write("This page summarizes only the positions recorded in the paper-trading simulator.")
+
     df = trades_frame()
-    settled = df[df["status"] == "SETTLED"].copy()
-    opened = df[df["status"] == "OPEN"]
-    total = len(settled)
-    wins = int((settled["result"] > 0).sum()) if total else 0
-    losses = int((settled["result"] < 0).sum()) if total else 0
-    net = float(settled["result"].sum()) if total else 0.0
-    win_rate = wins / total * 100 if total else 0.0
-    a, b, c, d, e = st.columns(5)
-    a.metric("Settled", total)
-    b.metric("Open", len(opened))
-    c.metric("Wins", wins)
-    d.metric("Losses", losses)
-    e.metric("Win rate", f"{win_rate:.1f}%")
-    st.metric("Net simulated P/L", money(net))
-    if total:
-        chart = settled.sort_values("created_at").copy()
-        chart["Cumulative simulated P/L ($)"] = chart["result"].cumsum() / 100
-        st.subheader("Cumulative simulated P/L")
-        st.line_chart(chart.set_index("created_at")["Cumulative simulated P/L ($)"])
-        st.subheader("Settled positions")
-        st.dataframe(settled, use_container_width=True, hide_index=True)
+    if df.empty:
+        st.info("There is no practice history to summarize yet. Open a simulated position first.")
     else:
-        st.info("Settle simulated positions to build a performance history. Past results do not predict future outcomes.")
+        settled = df[df["status"] == "SETTLED"].copy()
+        opened = df[df["status"] == "OPEN"].copy()
+        settled_count = len(settled)
+        wins = int((settled["result"] > 0).sum()) if settled_count else 0
+        losses = int((settled["result"] < 0).sum()) if settled_count else 0
+        break_even = int((settled["result"] == 0).sum()) if settled_count else 0
+        decisive = wins + losses
+        win_rate = wins / decisive * 100 if decisive else 0.0
+        net_cents = float(settled["result"].sum()) if settled_count else 0.0
+        settled_stake = float((settled["entry_price"] * settled["contracts"]).sum()) if settled_count else 0.0
+        roi = net_cents / settled_stake * 100 if settled_stake else 0.0
 
+        metric_columns = st.columns(4)
+        metric_columns[0].metric("Settled positions", f"{settled_count:,}")
+        metric_columns[1].metric("Open positions", f"{len(opened):,}")
+        metric_columns[2].metric("Win rate", f"{win_rate:.1f}%", help="Wins divided by wins plus losses; break-even positions are excluded.")
+        metric_columns[3].metric("Net simulated P/L", money(net_cents))
+
+        detail_columns = st.columns(4)
+        detail_columns[0].metric("Wins", f"{wins:,}")
+        detail_columns[1].metric("Losses", f"{losses:,}")
+        detail_columns[2].metric("Break-even", f"{break_even:,}")
+        detail_columns[3].metric("Simulated return on stake", f"{roi:+.1f}%")
+
+        if settled_count:
+            chart = settled.sort_values("created_at").copy()
+            chart["Cumulative simulated P/L ($)"] = chart["result"].cumsum() / 100
+            st.subheader("Cumulative simulated P/L")
+            st.line_chart(chart.set_index("created_at")["Cumulative simulated P/L ($)"])
+            st.subheader("Settled positions")
+            st.dataframe(
+                settled.rename(columns={
+                    "id": "Position",
+                    "ticker": "Market ticker",
+                    "side": "Side",
+                    "entry_price": "Entry price (¢)",
+                    "contracts": "Contracts",
+                    "result": "P/L (¢)",
+                    "created_at": "Created (UTC)",
+                }),
+                use_container_width=True,
+                hide_index=True,
+            )
+        else:
+            st.info("Once you settle a practice position after an official result, performance will appear here.")
+        st.caption(
+            "Simulated figures exclude fees, slippage and real-world execution constraints. "
+            "A short practice record is not evidence of a profitable strategy."
+        )
+
+
+# ---------------------------------------------------------------------------
+# Beginner guide
+# ---------------------------------------------------------------------------
 else:
-    st.header("How the research engine works")
-    st.markdown("""
-    **Data source:** public Kalshi market data, fetched read-only.
+    st.markdown('<div class="section-kicker">A simple walkthrough</div>', unsafe_allow_html=True)
+    st.header("Beginner guide")
+    st.write("You do not need to know trading terminology to explore this dashboard.")
 
-    **Research score:** a 0–100 relative ranking built from:
-    - **Activity (35%)** — reported 24-hour and lifetime volume.
-    - **Depth (25%)** — reported open interest and liquidity.
-    - **Quote quality (25%)** — tighter YES bid/ask spreads score better.
-    - **Price balance (15%)** — avoids automatically favoring quotes near 0¢ or 100¢.
+    with st.container(border=True):
+        st.subheader("1 · Explore the market scanner")
+        st.write(
+            "Search for an event by name or ticker. Choose a row to see its YES bid, "
+            "YES ask, midpoint, spread, recent activity and available market rules."
+        )
+    with st.container(border=True):
+        st.subheader("2 · Understand the research score")
+        st.write(
+            "The score compares observable market conditions in the current scan. "
+            "It is a sorting aid, not an estimate that an event will happen."
+        )
+        st.dataframe(
+            pd.DataFrame({
+                "Factor": ["Activity", "Depth", "Quote quality", "Price balance"],
+                "Weight": ["35%", "25%", "25%", "15%"],
+                "Plain-language meaning": [
+                    "How much trading activity is reported",
+                    "Reported open interest and available liquidity",
+                    "How narrow the YES bid–ask spread is",
+                    "Whether the quote is near the middle of the 0–100¢ range",
+                ],
+            }),
+            use_container_width=True,
+            hide_index=True,
+        )
+    with st.container(border=True):
+        st.subheader("3 · Practice with paper trading")
+        st.write(
+            "Choose a market, select YES or NO, set a small contract count and open "
+            "a simulated position. The app records an estimated entry cost only."
+        )
+    with st.container(border=True):
+        st.subheader("4 · Review performance")
+        st.write(
+            "After the official market result is known, verify it on Kalshi and "
+            "record the result in the simulator. The Performance page will summarize "
+            "the practice record."
+        )
 
-    **Important limitations**
-    - The score is a market-quality heuristic, not an outcome forecast or calibrated probability.
-    - It does not independently verify news, resolve ambiguous event wording, or know future outcomes.
-    - Market data can be delayed, incomplete or unavailable; always inspect the official market rules.
-    - Paper-trade results are simulations and do not establish a profitable strategy.
-    - No private credentials, signing keys or real-money trading endpoints are used.
-    """)
+    st.divider()
+    st.subheader("Important limitations")
+    st.markdown(
+        """
+        - **No real trading:** the app has no trading key, no order-entry function and no connection to a personal Kalshi account.
+        - **No prediction engine yet:** the current score is a market-quality heuristic. It does not autonomously browse news, form event forecasts, or learn a winning strategy.
+        - **Quotes can be incomplete:** markets without valid two-sided quotes are omitted from rankings. Additional order-book checks are bounded to a sample of high-activity listings.
+        - **Fees are not modeled:** simulated outcomes do not include exchange fees, slippage or whether an actual order would have filled.
+        - **Storage:** paper positions are kept in a local SQLite file. Download the CSV backup regularly; an external persistent database is not configured.
+        """
+    )
+    st.caption(
+        "Data is retrieved from Kalshi's public read-only market-data API. "
+        "Review official market rules and independent sources before drawing conclusions."
+    )
