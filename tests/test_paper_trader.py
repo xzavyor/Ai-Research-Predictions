@@ -55,6 +55,19 @@ class PaperTraderTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             paper_trader.open_trade("TEST-OVER-LIMIT", "YES", 99, 50)
 
+    def test_positions_are_isolated_by_user_id(self):
+        alice_trade = paper_trader.open_trade(
+            "PRIVATE-EVENT", "YES", 45, 2, user_id="alice"
+        )
+        self.assertEqual(len(paper_trader.get_trades("alice")), 1)
+        self.assertEqual(paper_trader.get_trades("bob"), [])
+        with self.assertRaises(ValueError):
+            paper_trader.settle_trade(alice_trade, "YES", user_id="bob")
+        self.assertEqual(
+            paper_trader.get_trades("alice")[0][5],
+            "OPEN",
+        )
+
     def test_rejects_fractional_price(self):
         with self.assertRaises(ValueError):
             paper_trader.open_trade("TEST", "YES", 40.5, 1)

@@ -35,27 +35,173 @@ st.set_page_config(
 )
 
 
-# Public-user authentication uses Streamlit OpenID Connect. Each account gets
-# an isolated paper-trading namespace based on the provider-issued subject ID.
-auth_config = st.secrets.get("auth", {})
-google_config = auth_config.get("google", {}) if hasattr(auth_config, "get") else {}
-if not google_config or not google_config.get("client_id") or not google_config.get("client_secret"):
-    st.title("Kalshi AI is preparing for public accounts")
-    st.info("Secure sign-in is not configured yet. The site owner must add Google OpenID Connect credentials in Streamlit Cloud Secrets before public access can open.")
-    st.stop()
+# Supabase Auth + Postgres provide persistent user accounts and private practice records.
+if os.environ.get("KALSHI_AI_TEST_MODE") == "1":
+    supabase_client = None
+    user_id = "test-user"
+    user_email = "test@example.com"
+else:
+    from supabase import create_client
 
-if not st.user.is_logged_in:
-    st.title("Welcome to Kalshi AI")
-    st.write("Sign in securely to open your private research and practice workspace.")
-    st.button("Continue with Google", type="primary", on_click=lambda: st.login("google"))
-    st.caption("Your practice records are separated by account. This app does not place real-money orders.")
-    st.stop()
+    try:
+        supabase_config = st.secrets.get("supabase", {})
+    except st.errors.StreamlitSecretNotFoundError:
+        supabase_config = {}
+    supabase_url = supabase_config.get("url", "") if hasattr(supabase_config, "get") else ""
+    supabase_anon_key = supabase_config.get("anon_key", "") if hasattr(supabase_config, "get") else ""
 
-user_id = st.user.get("sub")
-if not user_id:
-    st.error("Your sign-in provider did not return a stable account identifier. Please contact the site administrator.")
-    st.stop()
-user_email = st.user.get("email", "Signed-in user")
+    if not supabase_url or not supabase_anon_key:
+        st.title("Kalshi AI is setting up secure accounts")
+        st.info(
+            "The site owner must create a free Supabase project and add its URL and "
+            "publishable key in Streamlit Cloud Secrets before account access opens."
+        )
+        st.stop()
+
+    supabase_client = create_client(supabase_url, supabase_anon_key)
+    if "account_user" not in st.session_state:
+        st.session_state.account_user = None
+
+    # Complete Supabase PKCE links for sign-up confirmation and password recovery.
+    auth_code = st.query_params.get("code")
+    if auth_code:
+        try:
+            auth_result = supabase_client.auth.exchange_code_for_session({"auth_code": auth_code})
+            if auth_result.session and auth_result.user:
+                st.session_state.account_user = {
+                    "user_id": str(auth_result.user.id), "email": auth_result.user.email
+                }
+                st.session_state.supabase_access_token = auth_result.session.access_token
+                st.session_state.supabase_refresh_token = auth_result.session.refresh_token
+                if st.session_state.pop("password_reset_pending", False) or st.query_params.get("type") == "recovery":
+                    st.session_state.password_reset_mode = True
+            st.query_params.clear()
+        except Exception:
+            st.query_params.clear()
+            st.error("That email link is invalid or expired. Request a new link and try again.")
+
+    # Rehydrate the session from this browser's Streamlit session state.
+    if st.session_state.account_user and st.session_state.get("supabase_access_token"):
+        try:
+            supabase_client.auth.set_session(
+                st.session_state.supabase_access_token,
+                st.session_state.supabase_refresh_token,
+            )
+            verified = supabase_client.auth.get_user()
+            verified_user = getattr(verified, "user", None)
+            active_session = supabase_client.auth.get_session()
+            if not verified_user or not active_session:
+                raise RuntimeError("The saved login session could not be verified.")
+            st.session_state.supabase_access_token = active_session.access_token
+            st.session_state.supabase_refresh_token = active_session.refresh_token
+            st.session_state.account_user = {
+                "user_id": str(verified_user.id),
+                "email": verified_user.email,
+            }
+        except Exception:
+            st.session_state.account_user = None
+            st.session_state.pop("supabase_access_token", None)
+            st.session_state.pop("supabase_refresh_token", None)
+
+    if not st.session_state.account_user:
+        st.title("Welcome to Kalshi AI")
+        st.write("Create a free account or sign in to your private workspace.")
+        sign_in_tab, create_tab = st.tabs(["Sign in", "Create account"])
+        with sign_in_tab:
+            with st.form("supabase_sign_in"):
+                email = st.text_input("Email address", key="signin_email")
+                password = st.text_input("Password", type="password", key="signin_password")
+                submitted = st.form_submit_button("Sign in", type="primary", use_container_width=True)
+            if submitted:
+                try:
+                    result = supabase_client.auth.sign_in_with_password(
+                        {"email": email.strip(), "password": password}
+                    )
+                    if result.session and result.user:
+                        st.session_state.account_user = {
+                            "user_id": str(result.user.id), "email": result.user.email
+                        }
+                        st.session_state.supabase_access_token = result.session.access_token
+                        st.session_state.supabase_refresh_token = result.session.refresh_token
+                        st.rerun()
+                    st.error("Sign-in needs a verified account. Check your email confirmation.")
+                except Exception:
+                    st.error("Sign-in failed. Check your email and password.")
+
+            with st.form("supabase_password_reset_request"):
+                reset_email = st.text_input("Email for password reset")
+                reset_submitted = st.form_submit_button("Send password reset link")
+            if reset_submitted:
+                try:
+                    app_url = supabase_config.get(
+                        "app_url",
+                        "https://kalshi-ai-dashboard-mnrvatzzoikgdgktpvbgsl.streamlit.app",
+                    )
+                    supabase_client.auth.reset_password_for_email(
+                        reset_email.strip(), {"redirect_to": app_url}
+                    )
+                    st.session_state.password_reset_pending = True
+                    st.success("If an account exists for that address, a password reset link has been sent.")
+                except Exception:
+                    st.success("If an account exists for that address, a password reset link has been sent.")
+        with create_tab:
+            with st.form("supabase_create_account"):
+                new_email = st.text_input("Email address", key="register_email")
+                new_password = st.text_input("Password (12+ characters)", type="password", key="register_password")
+                confirm_password = st.text_input("Confirm password", type="password", key="register_confirm")
+                create_submitted = st.form_submit_button(
+                    "Create free account", type="primary", use_container_width=True
+                )
+            if create_submitted:
+                if len(new_password) < 12:
+                    st.error("Use a password with at least 12 characters.")
+                elif new_password != confirm_password:
+                    st.error("The passwords do not match.")
+                else:
+                    try:
+                        result = supabase_client.auth.sign_up(
+                            {"email": new_email.strip(), "password": new_password,
+                             "options": {"email_redirect_to": supabase_config.get(
+                                 "app_url",
+                                 "https://kalshi-ai-dashboard-mnrvatzzoikgdgktpvbgsl.streamlit.app",
+                             )}}
+                        )
+                        if result.session and result.user:
+                            st.session_state.account_user = {
+                                "user_id": str(result.user.id), "email": result.user.email
+                            }
+                            st.session_state.supabase_access_token = result.session.access_token
+                            st.session_state.supabase_refresh_token = result.session.refresh_token
+                            st.rerun()
+                        st.success("Account created. Check your email to confirm it, then sign in.")
+                    except Exception:
+                        st.error("Account creation failed. Check the email address.")
+        st.caption("Practice only. Live trading is not enabled.")
+        st.stop()
+
+    if st.session_state.get("password_reset_mode"):
+        st.title("Choose a new password")
+        with st.form("supabase_password_reset_complete"):
+            new_password = st.text_input("New password (12+ characters)", type="password")
+            confirm_password = st.text_input("Confirm new password", type="password")
+            complete_reset = st.form_submit_button("Update password", type="primary")
+        if complete_reset:
+            if len(new_password) < 12:
+                st.error("Use a password with at least 12 characters.")
+            elif new_password != confirm_password:
+                st.error("The passwords do not match.")
+            else:
+                try:
+                    supabase_client.auth.update_user({"password": new_password})
+                    st.session_state.password_reset_mode = False
+                    st.success("Password updated. You can now use your new password.")
+                    st.rerun()
+                except Exception:
+                    st.error("Password update failed. Request a fresh reset link and try again.")
+        st.stop()
+
+    user_id = st.session_state.account_user["user_id"]
+    user_email = st.session_state.account_user["email"]
 
 st.markdown(
     """
@@ -101,19 +247,19 @@ def render_hero():
     st.markdown(
         """
         <div class="hero-panel">
-          <div class="hero-kicker">Public market data · Research workspace</div>
+          <div class="hero-kicker">Independent research · Private practice workspace</div>
           <div class="hero-title">Kalshi AI Research Desk</div>
           <p class="hero-subtitle">
-            Explore market activity, connect a demo account, and practice safely.
+            Research outside sources, track simulated positions, and understand risk.
+            Kalshi data and live execution are gated pending written approval.
           </p>
         </div>
         """,
         unsafe_allow_html=True,
     )
-    st.warning(
-        "DEMO FOUNDATION — The account connector is read-only and only targets Kalshi DEMO. "
-        "No order submission or production connection is implemented. Research scores are "
-        "not forecasts, probabilities of winning, or financial advice."
+    st.info(
+        "EARLY ACCESS — This build supports private accounts, independent-source AI research, "
+        "and simulated practice only. It does not place real-money orders or promise profits."
     )
 
 
@@ -132,8 +278,8 @@ def market_activity(market):
     return 0.0
 
 
-def trades_frame(user_id):
-    rows = get_trades(user_id)
+def trades_frame(user_id, client=None):
+    rows = get_trades(user_id, client=client)
     columns = [
         "id", "ticker", "side", "entry_price", "contracts",
         "status", "result", "created_at",
@@ -147,8 +293,18 @@ def trades_frame(user_id):
 # that happens, check up to 300 high-activity markets via batch orderbooks.
 # ---------------------------------------------------------------------------
 @st.cache_data(ttl=90, show_spinner="Loading open markets and checking quotes…")
-def load_market_data():
+def load_market_data(no_markets=False):
     if os.environ.get("KALSHI_AI_TEST_MODE") == "1":
+        if no_markets:
+            return {
+                "markets": [],
+                "markets_loaded": 0,
+                "orderbooks_checked": 0,
+                "markets_with_quotes": 0,
+                "list_quote_markets": 0,
+                "orderbook_error": "",
+                "refreshed_at": datetime.now(timezone.utc).isoformat(),
+            }
         sample = [{
             "ticker": "TEST-CI-MARKET",
             "title": "Test market for dashboard rendering",
@@ -282,15 +438,23 @@ with st.sidebar:
             "5. News & context",
             "6. AI research & controls",
             "7. How to use",
+            "8. Account",
         ],
-        help="Start with Find markets. Practice trades are simulated and do not use real money.",
+        help="Kalshi market access is awaiting written approval. News research and simulated practice are available.",
     )
     st.divider()
     refresh_clicked = st.button("Refresh market data", use_container_width=True)
-    st.caption("Market listings are cached for 90 seconds.")
+    st.caption("Live Kalshi market refresh is disabled while approval is pending.")
     st.caption(f"Signed in as {user_email}")
     if st.button("Sign out"):
-        st.logout()
+        try:
+            supabase_client.auth.sign_out()
+        except Exception:
+            pass
+        st.session_state.account_user = None
+        st.session_state.pop("supabase_access_token", None)
+        st.session_state.pop("supabase_refresh_token", None)
+        st.rerun()
 
 if refresh_clicked:
     load_market_data.clear()
@@ -299,8 +463,27 @@ if refresh_clicked:
 
 render_hero()
 
+# Third-party display of Kalshi data and AI processing of Kalshi data require
+# written data-license/AI authorization. Keep production market data off until approved.
+if os.environ.get("KALSHI_AI_TEST_MODE") != "1":
+    st.warning(
+        "Live Kalshi market data, AI analysis of Kalshi data, and live trade routing "
+        "are disabled pending the required written Kalshi approvals."
+    )
+
 try:
-    data = load_market_data()
+    if os.environ.get("KALSHI_AI_TEST_MODE") == "1":
+        data = load_market_data(no_markets=os.environ.get("KALSHI_AI_TEST_NO_MARKETS") == "1")
+    else:
+        data = {
+            "markets": [],
+            "markets_loaded": 0,
+            "orderbooks_checked": 0,
+            "markets_with_quotes": 0,
+            "list_quote_markets": 0,
+            "orderbook_error": "",
+            "refreshed_at": "",
+        }
     raw_markets = data["markets"]
     markets = analyze_markets(raw_markets)
     load_error = ""
@@ -352,16 +535,29 @@ if page == "1. Find markets":
     st.markdown('<div class="section-kicker">MARKETS / DISCOVERY</div>', unsafe_allow_html=True)
     st.header("1. Find markets")
     st.write(
-        "Start here to see which open markets currently have both a YES bid and "
-        "a YES ask. A market without both quotes is left out of the ranking."
+        "This area will display eligible Kalshi markets after the required ISV and data "
+        "permissions are approved. Live market data is intentionally unavailable in this beta."
     )
 
-    metric_columns = st.columns(4)
-    metric_columns[0].metric("Open markets loaded", f"{data['markets_loaded']:,}")
-    metric_columns[1].metric("Two-sided quotes", f"{len(markets):,}")
-    metric_columns[2].metric("Order books checked", f"{data['orderbooks_checked']:,}")
-    metric_columns[3].metric("Top rows shown", f"{min(10, len(markets)):,}")
-    st.caption(f"Last refresh: {refresh_time}")
+    if os.environ.get("KALSHI_AI_TEST_MODE") == "1":
+        metric_columns = st.columns(4)
+        metric_columns[0].metric("Open markets loaded", f"{data['markets_loaded']:,}")
+        metric_columns[1].metric("Two-sided quotes", f"{len(markets):,}")
+        metric_columns[2].metric("Order books checked", f"{data['orderbooks_checked']:,}")
+        metric_columns[3].metric("Top rows shown", f"{min(10, len(markets)):,}")
+        st.caption(f"Last refresh: {refresh_time}")
+    else:
+        st.info(
+            "Market listings and quotes are hidden while the Kalshi ISV and data-license "
+            "approval process is pending. This page will activate only after written approval."
+        )
+        st.markdown(
+            "**Activation checklist**\n"
+            "- Kalshi ISV / technology-vendor approval\n"
+            "- Data license for the specific data fields shown\n"
+            "- Written AI/ML permission before any market data enters an AI model\n"
+            "- Reviewed risk controls and authorized order-routing design"
+        )
 
     if data.get("orderbook_error"):
         st.warning(
@@ -372,11 +568,17 @@ if page == "1. Find markets":
             st.code(data["orderbook_error"])
 
     if markets.empty:
-        st.info(
-            "The market list loaded, but no valid two-sided YES quotes were found "
-            "in the checked sample. This is a data-coverage issue, not evidence "
-            "that Kalshi has no open markets."
-        )
+        if os.environ.get("KALSHI_AI_TEST_MODE") != "1":
+            st.info(
+                "Kalshi market data is gated pending the required written agreements. "
+                "Use News & context for independent reporting or Practice trades for manual simulations."
+            )
+        else:
+            st.info(
+                "The market list loaded, but no valid two-sided YES quotes were found "
+                "in the checked sample. This is a data-coverage issue, not evidence "
+                "that Kalshi has no open markets."
+            )
         st.markdown(
             "**What was checked**\n"
             f"- Open market listings loaded: {data['markets_loaded']:,}\n"
@@ -588,28 +790,93 @@ if page == "1. Find markets":
 # News evidence desk — headline discovery, not automated claim verification.
 # ---------------------------------------------------------------------------
 elif page == "6. AI research & controls":
-    st.markdown('<div class="section-kicker">AUTOMATION / PERMISSION GATE</div>', unsafe_allow_html=True)
-    st.header("AI research & controls")
-    st.write("This is the control-room plan for the next stage. The current app does not contain an AI model, and it will not pretend a market-quality score is an AI forecast.")
-    st.warning("AI access to Kalshi market data is gated. Do not send Kalshi prices, order books, rules or account data to an AI service unless Kalshi has confirmed in writing that this use is permitted.")
-    st.subheader("What the research assistant is intended to do")
-    st.markdown("""
-    - Build a research brief from permitted independent sources.
-    - Separate confirmed facts, disputed claims, forecasts and unknowns.
-    - Show source links, publication dates and conflicting evidence.
-    - Explain the YES and NO contract terms in plain English.
-    - Calculate entry cost, payout, maximum loss and break-even price from displayed quotes.
-    - Show why a market was surfaced without presenting a score as a probability of winning.
-    """)
-    st.subheader("What the control system may do")
-    st.markdown("""
-    - Refresh public data and prepare research reports.
-    - Create and monitor simulated practice positions.
-    - Alert you when a quote, spread or market status changes.
-    - Require an explicit confirmation before any future demo-only order action.
-    """)
-    st.error("Real-money autonomous trading is not enabled. The AI will not be allowed to place, change or cancel live-money orders.")
-    st.info("Next engineering gates: confirm Kalshi's written AI/data permission; select and securely configure an AI provider; build source-grounded research with citations; test it against known examples; then add demo-only controls with hard risk limits and a confirmation screen.")
+    st.markdown('<div class="section-kicker">AI RESEARCH / INDEPENDENT SOURCES</div>', unsafe_allow_html=True)
+    st.header("AI research desk")
+    st.write(
+        "The assistant can synthesize independent news coverage, highlight conflicting "
+        "evidence and list what remains unknown. It does not produce betting picks or "
+        "probabilities, and it does not access Kalshi market data."
+    )
+    st.warning(
+        "Do not paste Kalshi contract wording, prices, order books, account details or "
+        "other Kalshi data here. AI use of Kalshi Data is disabled pending Kalshi's "
+        "prior written authorization."
+    )
+    ai_config = {}
+    if os.environ.get("KALSHI_AI_TEST_MODE") != "1":
+        try:
+            ai_config = st.secrets.get("ai", {})
+        except st.errors.StreamlitSecretNotFoundError:
+            ai_config = {}
+    groq_api_key = ai_config.get("groq_api_key", "") if hasattr(ai_config, "get") else ""
+    if not groq_api_key:
+        st.info(
+            "AI is not connected yet. The no-cost beta option is a Groq Free API key, "
+            "subject to the provider's published rate limits. Add it privately in "
+            "Streamlit Cloud → Settings → Secrets; never put it in GitHub."
+        )
+        st.code('[ai]\ngroq_api_key = "YOUR_GROQ_API_KEY"')
+        st.caption("The application does not upgrade a provider account or enable paid billing.")
+    else:
+        st.success("AI research provider configured.")
+        with st.form("independent_ai_research"):
+            topic = st.text_input(
+                "Independent news topic",
+                placeholder="Example: latest U.S. inflation report",
+                help="Enter a general news topic, not Kalshi contract text or trading data.",
+            )
+            run_ai = st.form_submit_button("Research this topic", type="primary")
+        if run_ai:
+            if not topic.strip():
+                st.warning("Enter a topic first.")
+            else:
+                try:
+                    articles = load_news_headlines(topic.strip())[:8]
+                    if not articles:
+                        st.info("No independent news headlines were found. Try a broader topic.")
+                    else:
+                        quota_result = supabase_client.rpc("claim_ai_research_request").execute()
+                        quota_allowed = quota_result.data is True or quota_result.data == [True]
+                        if not quota_allowed:
+                            st.warning(
+                                "The free AI research allowance is used for now. Each account "
+                                "has a small daily limit and the site shares a daily provider cap."
+                            )
+                        else:
+                            from ai_research import summarize_external_news
+                            result = summarize_external_news(topic.strip(), articles, groq_api_key)
+                            st.session_state["ai_research_result"] = result
+                            st.session_state["ai_research_articles"] = articles
+                            st.session_state["ai_research_topic"] = topic.strip()
+                except Exception:
+                    st.error(
+                        "The AI research request could not be completed. The provider may "
+                        "be rate-limited or temporarily unavailable. No trade was placed."
+                    )
+        if st.session_state.get("ai_research_result"):
+            st.subheader("Research brief")
+            st.caption("Topic: " + st.session_state.get("ai_research_topic", ""))
+            st.markdown(st.session_state["ai_research_result"])
+            st.subheader("Sources reviewed")
+            for index, article in enumerate(st.session_state.get("ai_research_articles", []), start=1):
+                with st.container(border=True):
+                    st.write(f"[{index}] {article.get('title', 'Untitled')}")
+                    st.caption(
+                        f"{article.get('source_name', 'Unknown source')} · "
+                        f"{article.get('published_at') or 'Publication date unavailable'}"
+                    )
+                    st.link_button("Open original source", article["link"])
+    st.divider()
+    st.subheader("Automation status")
+    status_cols = st.columns(3)
+    status_cols[0].metric("AI on independent news", "Optional")
+    status_cols[1].metric("Kalshi market-data AI", "Disabled")
+    status_cols[2].metric("Live order automation", "Disabled")
+    st.markdown(
+        "**Next authorization gates:** Kalshi ISV/technology-vendor approval, data license, "
+        "and explicit written approval for any AI use of Kalshi data. Live orders also need "
+        "account-level permission, independent risk limits, reconciliation, and emergency stop."
+    )
 
 
 elif page == "5. News & context":
@@ -698,7 +965,7 @@ elif page == "2. Practice trades":
         "and does not use real money."
     )
 
-    current_trades = get_trades(user_id)
+    current_trades = get_trades(user_id, client=supabase_client)
     exposure = calculate_exposure(current_trades)
     available = get_available_balance(current_trades)
     remaining_exposure = max(0, MAX_EXPOSURE_CENTS - exposure)
@@ -715,7 +982,49 @@ elif page == "2. Practice trades":
     )
 
     if markets.empty:
-        st.info("The scanner needs valid market quotes before it can estimate a simulated entry price.")
+        st.info(
+            "Live Kalshi quotes are currently unavailable while product approvals are pending. "
+            "You can still practice with a manually entered event label and reference price."
+        )
+        with st.form("manual_practice_position"):
+            manual_label = st.text_input("Event or practice contract label")
+            manual_side = st.radio("Side", ["YES", "NO"], horizontal=True, key="manual_paper_side")
+            manual_price = st.number_input(
+                "Practice entry price (¢)",
+                min_value=1,
+                max_value=99,
+                value=50,
+                step=1,
+            )
+            manual_contracts = st.number_input(
+                "Number of practice contracts",
+                min_value=1,
+                max_value=MAX_CONTRACTS,
+                value=1,
+                step=1,
+            )
+            manual_submit = st.form_submit_button("Save practice position", type="primary")
+        st.caption("Manual prices are user-entered examples, not live quotes or execution offers.")
+        if manual_submit:
+            if not manual_label.strip():
+                st.error("Enter an event or practice label.")
+            else:
+                try:
+                    allowed, reason = check_trade(
+                        int(manual_price), int(manual_contracts),
+                        get_trades(user_id, client=supabase_client),
+                    )
+                    if not allowed:
+                        st.error(reason)
+                    else:
+                        trade_id = open_trade(
+                            manual_label.strip(), manual_side, int(manual_price),
+                            int(manual_contracts), user_id=user_id, client=supabase_client,
+                        )
+                        st.success(f"Practice position #{trade_id} was saved.")
+                        st.rerun()
+                except ValueError as error:
+                    st.error(str(error))
     else:
         st.subheader("Open a simulated position")
         market_by_ticker = markets.set_index("ticker", drop=False)
@@ -753,10 +1062,10 @@ elif page == "2. Practice trades":
         cost_columns[2].metric("Estimated practice cost", money(estimated_cost))
 
         if st.button("Open simulated position", type="primary", use_container_width=True):
-            allowed, reason = check_trade(price, int(contracts), get_trades(user_id))
+            allowed, reason = check_trade(price, int(contracts), get_trades(user_id, client=supabase_client))
             if allowed:
                 try:
-                    trade_id = open_trade(ticker, side, price, int(contracts), user_id=user_id)
+                    trade_id = open_trade(ticker, side, price, int(contracts), user_id=user_id, client=supabase_client)
                     st.success(f"Practice position #{trade_id} was saved.")
                     st.rerun()
                 except ValueError as error:
@@ -766,7 +1075,7 @@ elif page == "2. Practice trades":
 
     st.divider()
     st.subheader("Your positions")
-    df = trades_frame(user_id)
+    df = trades_frame(user_id, client=supabase_client)
     if df.empty:
         st.info("No practice positions yet. Open one above to start tracking a simulation.")
     else:
@@ -810,7 +1119,7 @@ elif page == "2. Practice trades":
             verified = st.checkbox("I checked the official result on Kalshi.")
             if st.button("Save settlement result", disabled=not verified):
                 try:
-                    result = settle_trade(int(selected_trade_id), outcome, user_id=user_id)
+                    result = settle_trade(int(selected_trade_id), outcome, user_id=user_id, client=supabase_client)
                     st.success(f"Position settled. Simulated profit/loss: {money(result)}")
                     st.rerun()
                 except ValueError as error:
@@ -830,7 +1139,7 @@ elif page == "4. Results":
     st.header("4. Results")
     st.write("This page summarizes only the positions recorded in the paper-trading simulator.")
 
-    df = trades_frame(user_id)
+    df = trades_frame(user_id, client=supabase_client)
     if df.empty:
         st.info("There is no practice history to summarize yet. Open a simulated position first.")
     else:
@@ -887,23 +1196,55 @@ elif page == "4. Results":
 
 # ---------------------------------------------------------------------------
 # Beginner guide
-# ---------------------------------------------------------------------------
-else:
+# ---------------------------------------------------------------------------elif page == "8. Account":
+    st.markdown('<div class="section-kicker">ACCOUNT / PRIVACY</div>', unsafe_allow_html=True)
+    st.header("Your account")
+    st.write("Signed in as **" + user_email + "**")
+    account_trades = trades_frame(user_id, client=supabase_client)
+    st.metric("Practice positions saved", len(account_trades))
+    st.download_button(
+        "Export my practice history (CSV)",
+        data=account_trades.to_csv(index=False).encode("utf-8"),
+        file_name="kalshi_ai_practice_history.csv",
+        mime="text/csv",
+        use_container_width=True,
+    )
+    st.subheader("Delete your account")
+    st.warning("Deleting your account permanently removes your sign-in and, through the database foreign key, your saved practice positions. This cannot be undone.")
+    confirmed = st.checkbox("I understand that my account and practice history will be permanently deleted.")
+    typed_confirmation = st.text_input('Type DELETE to confirm')
+    if st.button(
+        "Permanently delete account",
+        type="secondary",
+        disabled=not (confirmed and typed_confirmation == "DELETE"),
+    ):
+        try:
+            response = supabase_client.rpc("delete_my_account").execute()
+            st.session_state.account_user = None
+            st.session_state.pop("supabase_access_token", None)
+            st.session_state.pop("supabase_refresh_token", None)
+            st.success("Your account deletion request was completed.")
+            st.rerun()
+        except Exception:
+            st.error("Account deletion could not be completed. Please contact support.")
+
+
+elif page == "7. How to use":
     st.markdown('<div class="section-kicker">REFERENCE / GETTING STARTED</div>', unsafe_allow_html=True)
     st.header("Beginner guide")
     st.write("You do not need to know trading terminology to explore this dashboard.")
 
     with st.container(border=True):
-        st.subheader("1 · Explore the market scanner")
+        st.subheader("1 · Market access (approval pending)")
         st.write(
-            "Search for an event by name or ticker. Choose a row to see its YES bid, "
-            "YES ask, midpoint, spread, recent activity and available market rules."
+            "Live Kalshi listings, prices, contract rules and order-book views remain "
+            "hidden until the required ISV and data-license approvals are granted."
         )
     with st.container(border=True):
         st.subheader("2 · Understand the research score")
         st.write(
-            "The score compares observable market conditions in the current scan. "
-            "It is a sorting aid, not an estimate that an event will happen."
+            "The existing ranking logic is descriptive only. It does not estimate "
+            "the chance an event will happen and is not currently shown on live markets."
         )
         st.dataframe(
             pd.DataFrame({
@@ -929,8 +1270,8 @@ else:
     with st.container(border=True):
         st.subheader("4 · Practice with paper trading")
         st.write(
-            "Choose a market, select YES or NO, set a small contract count and open "
-            "a simulated position. The app records an estimated entry cost only."
+            "Enter an event label, a hypothetical price, YES or NO, and a small "
+            "contract count. The app records a simulation only; no Kalshi order is sent."
         )
     with st.container(border=True):
         st.subheader("5 · Review performance")
@@ -944,14 +1285,14 @@ else:
     st.subheader("Important limitations")
     st.markdown(
         """
-        - **No real trading:** the app has no trading key, no order-entry function and no connection to a personal Kalshi account.
-        - **No prediction engine yet:** the current score is a market-quality heuristic. The AI research and controls page describes planned capabilities; no AI model or autonomous trading is active.
-        - **Quotes can be incomplete:** markets without valid two-sided quotes are omitted from rankings. Additional order-book checks are bounded to a sample of high-activity listings.
+        - **No real trading:** the app has no user trading keys, no order-entry function and no connection to personal Kalshi accounts.
+        - **AI limits:** the optional AI assistant summarizes independent news only. It does not evaluate Kalshi data, provide betting picks, or place trades.
+        - **Market access:** live Kalshi data is disabled pending written data-license and ISV approvals.
         - **Fees are not modeled:** simulated outcomes do not include exchange fees, slippage or whether an actual order would have filled.
-        - **Storage:** paper positions are kept in a local SQLite file. Download the CSV backup regularly; an external persistent database is not configured.
+        - **Storage:** paper positions are stored in Supabase Postgres with row-level security. Supabase Free may pause inactive projects and does not include automatic backups.
         """
     )
     st.caption(
-        "Data is retrieved from Kalshi's public read-only market-data API. "
-        "Review official market rules and independent sources before drawing conclusions."
+        "Review original independent sources and keep uncertainty visible. "
+        "No current Kalshi prices or contract data are being served in this beta."
     )
