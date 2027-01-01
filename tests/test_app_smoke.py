@@ -17,7 +17,8 @@ class DashboardSmokeTests(unittest.TestCase):
             "5. News & context",
             "2. Practice trades",
             "4. Results",
-            "6. How to use",
+            "6. AI research & controls",
+            "7. How to use",
             "1. Find markets",
             "3. Demo account",
         ]
