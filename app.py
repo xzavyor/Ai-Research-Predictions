@@ -623,9 +623,12 @@ elif page == "🧪 Paper trading":
         if st.button("Open simulated position", type="primary", use_container_width=True):
             allowed, reason = check_trade(price, int(contracts), get_trades())
             if allowed:
-                trade_id = open_trade(ticker, side, price, int(contracts))
-                st.success(f"Practice position #{trade_id} was saved.")
-                st.rerun()
+                try:
+                    trade_id = open_trade(ticker, side, price, int(contracts))
+                    st.success(f"Practice position #{trade_id} was saved.")
+                    st.rerun()
+                except ValueError as error:
+                    st.error(str(error))
             else:
                 st.error(reason)
 
