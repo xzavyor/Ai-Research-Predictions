@@ -21,6 +21,7 @@ from risk_manager import (
 )
 from strategy import analyze_markets
 from research import search_news
+from kalshi_demo_client import get_demo_balance
 
 
 # ---------------------------------------------------------------------------
@@ -78,17 +79,16 @@ def render_hero():
           <div class="hero-kicker">Public market data · Research workspace</div>
           <div class="hero-title">Kalshi AI Research Desk</div>
           <p class="hero-subtitle">
-            Explore market activity, compare quote quality, and practice with
-            simulated positions — without placing real orders.
+            Explore market activity, connect a demo account, and practice safely.
           </p>
         </div>
         """,
         unsafe_allow_html=True,
     )
     st.warning(
-        "SIMULATION ONLY — This app does not place orders or connect to a Kalshi "
-        "trading account. Research scores describe observable market quality; "
-        "they are not forecasts, probabilities of winning, or financial advice."
+        "DEMO FOUNDATION — The account connector is read-only and only targets Kalshi DEMO. "
+        "No order submission or production connection is implemented. Research scores are "
+        "not forecasts, probabilities of winning, or financial advice."
     )
 
 
@@ -249,6 +249,7 @@ with st.sidebar:
         "Choose a section",
         [
             "🔎 Market scanner",
+            "🔐 Demo account",
             "📰 News evidence",
             "🧪 Paper trading",
             "📈 Performance",
@@ -259,7 +260,7 @@ with st.sidebar:
     st.divider()
     refresh_clicked = st.button("↻ Refresh market data", use_container_width=True)
     st.caption("Market listings are cached for 90 seconds.")
-    st.caption("No account login or trading key is used.")
+    st.caption("Demo API credentials are read only from Streamlit secrets.")
 
 if refresh_clicked:
     load_market_data.clear()
@@ -301,6 +302,76 @@ if data.get("refreshed_at"):
         refresh_time = "Unknown"
 else:
     refresh_time = "Not available"
+
+
+# ---------------------------------------------------------------------------
+# Kalshi demo account connection — read-only balance verification.
+# Credentials are stored in Streamlit secrets, never in source control or UI.
+# ---------------------------------------------------------------------------
+if page == "🔐 Demo account":
+    st.markdown('<div class="section-kicker">Sandbox account connection</div>', unsafe_allow_html=True)
+    st.header("Connect your Kalshi demo account")
+    st.write(
+        "This first connection step verifies your DEMO API key and reads your "
+        "mock account balance. It cannot place, cancel, or modify orders."
+    )
+    st.warning(
+        "Use a key created inside demo.kalshi.co. Production keys will not work here. "
+        "Never paste your private key into chat, GitHub files, or a public repository."
+    )
+    st.markdown("**Add these values in Streamlit Cloud → your app → Settings → Secrets:**")
+    st.code(
+        '[kalshi_demo]\n'
+        'key_id = "YOUR_DEMO_KEY_ID"\n'
+        'private_key = """-----BEGIN PRIVATE KEY-----\n'
+        'PASTE_YOUR_DEMO_PRIVATE_KEY_HERE\n'
+        '-----END PRIVATE KEY-----"""',
+        language="toml",
+    )
+    try:
+        demo_secrets = st.secrets.get("kalshi_demo", {})
+    except Exception:
+        demo_secrets = {}
+    demo_key_id = demo_secrets.get("key_id", "") if hasattr(demo_secrets, "get") else ""
+    demo_private_key = demo_secrets.get("private_key", "") if hasattr(demo_secrets, "get") else ""
+    if not demo_key_id or not demo_private_key:
+        st.info("The demo API credentials have not been added to Streamlit secrets yet.")
+    elif st.button("Test demo account connection", type="primary"):
+        try:
+            with st.spinner("Verifying your demo API key…"):
+                balance_data = get_demo_balance(demo_key_id, demo_private_key)
+            st.session_state["kalshi_demo_connection"] = balance_data
+            st.success("Connected to Kalshi DEMO. Account balance was retrieved.")
+        except Exception as error:
+            st.session_state.pop("kalshi_demo_connection", None)
+            st.error("The demo connection could not be verified.")
+            st.caption(f"{type(error).__name__}: {error}")
+    balance_data = st.session_state.get("kalshi_demo_connection")
+    if balance_data:
+        raw_balance = balance_data.get("balance")
+        if raw_balance is not None:
+            try:
+                st.metric("Demo cash balance", money(raw_balance))
+            except (TypeError, ValueError):
+                st.write("Kalshi returned a balance field, but its format was unexpected.")
+        else:
+            st.info("The account authenticated successfully. Kalshi's response did not include a standard balance field.")
+        with st.expander("View balance response"):
+            st.json(balance_data)
+    st.divider()
+    st.subheader("What comes next")
+    st.markdown(
+        """
+        1. Verify demo authentication and account reads.
+        2. Add demo-only order placement with a separate confirmation step and strict limits.
+        3. Test fills, cancellations, partial fills, and recovery after errors.
+        4. Keep any AI research integration separate until Kalshi confirms in writing what data use is permitted.
+        """
+    )
+    st.caption(
+        "The current Kalshi Data Terms prohibit using Kalshi Data in connection with AI/ML without prior written authorization. "
+        "This connector does not send account or market data to an AI model."
+    )
 
 
 # ---------------------------------------------------------------------------
