@@ -122,14 +122,14 @@ if page == "Market Scanner":
                     if close is not None and timestamp is not None:
                         points.append({
                             "Time": pd.to_datetime(timestamp, unit="s", utc=True),
-                            "YES price (¢)": float(close) * 100,
+                            "Market price (¢)": float(close) * 100,
                         })
                 if points:
                     history_df = pd.DataFrame(points).set_index("Time").sort_index()
                     st.line_chart(history_df)
                     if len(history_df) > 1:
-                        change = history_df["YES price (¢)"].iloc[-1] - history_df["YES price (¢)"].iloc[0]
-                        st.caption(f"Observed 7-day hourly candle change: {change:+.1f}¢. Historical movement is descriptive, not a forecast.")
+                        change = history_df["Market price (¢)"].iloc[-1] - history_df["Market price (¢)"].iloc[0]
+                        st.caption(f"Observed 7-day hourly market-price change: {change:+.1f}¢. Historical movement is descriptive, not a forecast.")
                 else:
                     st.info("No candlestick history was returned for this market.")
             except Exception as error:
