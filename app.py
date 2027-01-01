@@ -28,8 +28,8 @@ from research import search_news
 # Page setup and visual system
 # ---------------------------------------------------------------------------
 st.set_page_config(
-    page_title="Kalshi Research Desk",
-    page_icon="K",
+    page_title="AI Research Predictions",
+    page_icon="A",
     layout="wide",
     initial_sidebar_state="expanded",
 )
@@ -56,7 +56,7 @@ else:
         )
 
     if not supabase_url or not supabase_publishable_key:
-        st.title("Kalshi AI is setting up secure accounts")
+        st.title("AI Research Predictions is setting up secure accounts")
         st.info(
             "The site owner must create a free Supabase project and add its URL and "
             "publishable key in Streamlit Cloud Secrets before account access opens."
@@ -109,7 +109,7 @@ else:
             st.session_state.pop("supabase_refresh_token", None)
 
     if not st.session_state.account_user:
-        st.title("Welcome to Kalshi AI")
+        st.title("Welcome to AI Research Predictions")
         st.write("Create a free account or sign in to your private workspace.")
         sign_in_tab, create_tab = st.tabs(["Sign in", "Create account"])
         with sign_in_tab:
@@ -253,7 +253,7 @@ def render_hero():
         """
         <div class="hero-panel">
           <div class="hero-kicker">Independent research · Private practice workspace</div>
-          <div class="hero-title">Kalshi AI Research Desk</div>
+          <div class="hero-title">AI Research Predictions</div>
           <p class="hero-subtitle">
             Research outside sources, track simulated positions, and understand risk.
             Kalshi data and live execution are gated pending written approval.
