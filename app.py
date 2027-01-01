@@ -1,7 +1,7 @@
 import pandas as pd
 import streamlit as st
 
-from kalshi_client import get_open_markets, get_market_history
+from kalshi_client import get_open_markets, get_market_history, add_orderbook_quotes
 from paper_trader import get_trades, open_trade, settle_trade
 from risk_manager import (
     STARTING_BALANCE_CENTS,
@@ -23,7 +23,9 @@ st.warning(
 
 @st.cache_data(ttl=60, show_spinner="Loading public Kalshi markets…")
 def load_markets():
-    return get_open_markets(limit=1000, max_pages=10)
+    markets = get_open_markets(limit=1000, max_pages=10)
+    # Fetch order books for a bounded sample; market-list quote fields can be empty.
+    return add_orderbook_quotes(markets[:1000])
 
 
 @st.cache_data(ttl=300, show_spinner=False)
@@ -59,7 +61,7 @@ except Exception as error:
 if page == "Market Scanner":
     st.header("Market scanner")
     c1, c2, c3 = st.columns(3)
-    c1.metric("Open markets received", f"{len(raw_markets):,}")
+    c1.metric("Markets checked", f"{len(raw_markets):,}")
     c2.metric("Markets with usable quotes", f"{len(markets):,}")
     c3.metric("Research candidates", f"{min(10, len(markets)):,}")
 
