@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+import json
 from urllib.parse import urlparse
 import os
 import re
@@ -264,7 +265,9 @@ def save_report(question, brief, articles, grade):
 with st.sidebar:
     st.markdown("<div style='display:flex;gap:.65rem;align-items:center'><div style='width:38px;height:38px;border-radius:12px;background:linear-gradient(135deg,#6e8fff,#58d9bd);display:grid;place-items:center;color:#071321;font-weight:900;font-size:1.25rem'>✦</div><div><b style='font-size:1rem'>AI RESEARCH</b><div class='mini'>PREDICTIONS</div></div></div>", unsafe_allow_html=True)
     st.divider()
-    page = st.radio("WORKSPACE", ["Overview", "Discover", "Research Lab", "My Watchlist", "Practice Portfolio", "Research History", "Settings"], label_visibility="visible")
+    pages = ["Overview", "Discover", "Research Lab", "My Watchlist", "Practice Portfolio", "Research History", "Settings"]
+    target = st.session_state.pop("nav_target", "Overview")
+    page = st.radio("WORKSPACE", pages, index=pages.index(target) if target in pages else 0, label_visibility="visible")
     st.divider()
     st.markdown("<span class='pill'>FREE BETA</span>", unsafe_allow_html=True)
     st.caption("Independent news research")
@@ -572,7 +575,7 @@ elif page == "Settings":
     if st.button("Export my saved research data"):
         reports = supabase_client.table("research_reports").select("*").eq("user_id",user_id).execute().data or []
         watch = supabase_client.table("research_watchlist").select("*").eq("user_id",user_id).execute().data or []
-        st.download_button("Download research JSON",data=pd.io.json.dumps({"reports":reports,"watchlist":watch},indent=2).encode("utf-8"),file_name="my-research-export.json",mime="application/json")
+        st.download_button("Download research JSON",data=json.dumps({"reports":reports,"watchlist":watch},indent=2).encode("utf-8"),file_name="my-research-export.json",mime="application/json")
     with st.expander("Delete my account"):
         st.warning("This permanently deletes your account, saved reports, watchlist and practice history.")
         confirm_delete = st.checkbox("I understand this cannot be undone.")
