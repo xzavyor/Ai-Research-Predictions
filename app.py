@@ -358,7 +358,7 @@ elif page == "Discover":
         st.error("The news search is temporarily unavailable. Try again in a moment.")
     articles = st.session_state.get("discover_articles", [])
     if articles:
-        domains = {clean_domain(a.get("link","")) for a in articles}
+        domains = {article_domain(a) for a in articles if article_domain(a)}
         grade, note = evidence_grade(articles)
         x,y,z = st.columns(3)
         x.metric("Headlines found", str(len(articles)))
