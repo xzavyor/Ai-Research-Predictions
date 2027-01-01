@@ -201,8 +201,12 @@ def clean_domain(url):
     except Exception:
         return ""
 
+def article_domain(article):
+    publisher_domain = str(article.get("source_domain") or "").lower().removeprefix("www.")
+    return publisher_domain or clean_domain(article.get("link", ""))
+
 def evidence_grade(articles):
-    domains = {clean_domain(a.get("link", "")) for a in articles if clean_domain(a.get("link", ""))}
+    domains = {article_domain(a) for a in articles if article_domain(a)}
     dated = sum(bool(a.get("published_at")) for a in articles)
     if len(articles) < 2:
         return "Insufficient", "Only one or no usable reports were found."
@@ -248,7 +252,7 @@ def safe_load_trades():
         st.stop()
 
 def save_report(question, brief, articles, grade):
-    domains = sorted({clean_domain(a.get("link", "")) for a in articles if clean_domain(a.get("link", ""))})
+    domains = sorted({article_domain(a) for a in articles if article_domain(a)})
     rows = [{
         "title": a.get("title", "")[:300],
         "publisher": a.get("source_name", "")[:100],
@@ -431,7 +435,7 @@ elif page == "Research Lab":
         one,two,three = st.columns(3)
         one.metric("Evidence coverage", grade)
         two.metric("Sources found", str(len(articles)))
-        three.metric("Independent domains", str(len({clean_domain(a.get("link","")) for a in articles})))
+        three.metric("Independent domains", str(len({article_domain(a) for a in articles if article_domain(a)})))
         st.caption(note)
         st.markdown("---")
         st.markdown(st.session_state.research_brief)
