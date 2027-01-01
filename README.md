@@ -1,66 +1,69 @@
 # AI Research Predictions
 
-A clean, evidence-first research workspace built with Streamlit and Supabase.
+A sports-market research dashboard with private accounts, persistent research notes, a scheduled odds collector and a transparent market-consensus baseline.
 
 ## Product experience
 
-- **Overview** — a calm command center with one obvious starting point: ask a question.
-- **Discover** — search current independent news coverage and inspect publisher, date, excerpt, and original link.
-- **Research Lab** — create a source-backed brief that separates reported information from unknowns. Optional AI summaries use independent news only.
-- **My Watchlist** — save topics privately and return to them later.
-- **Practice Portfolio** — learn with simulated positions and conservative limits; no real-money orders.
-- **Research History** — save and revisit private research reports.
-- **Settings** — account, privacy, and feature status.
+- Sports Board — sports directory, event board, bookmaker price comparisons, no-vig market consensus, best quoted line, book coverage and timestamps.
+- Overview — account command center.
+- Discover — direct links to original sports publishers, leagues and source searches; no scraping or republishing.
+- Research Lab — user-authored notes, reference URLs and optional AI organization.
+- My Watchlist — private saved matchups and research questions.
+- Practice Portfolio — simulated positions with server-enforced limits; no real-money orders.
+- Research History — private saved notes and links.
+- Sources & Permissions — source registry with permitted use and current status.
+- Settings — account, provider setup, automation and privacy.
 
-## What a “prediction” means here
+## What the numbers mean
 
-The product helps users research possible outcomes. It does **not** claim to have calibrated probabilities, guaranteed profitable picks, or a proven win rate. Evidence coverage is a simple measure of how many publisher domains and dated headlines were found; it is not a measure of truth or accuracy. Users should open original reporting, verify primary sources, compare disagreement, and record what would change their view.
+The displayed probability is market consensus, not our independent prediction. The collector converts each bookmaker's two-sided moneyline into implied probabilities, normalizes each pair to remove the bookmaker's overround, then averages those normalized values across books that supplied valid quotes. It also records the best quoted American line.
 
-## Stack and free-beta setup
+This baseline is descriptive, not a calibrated outcome model. It does not prove an edge, guarantee a return or provide a betting instruction. A credible independent model needs historical data, outcomes, point-in-time injuries and lineup information, leakage-safe backtesting, calibration and prospective testing. The product does not claim that work is complete.
 
-- Python 3.11+, Streamlit, pandas
-- Supabase Auth and Postgres with Row Level Security
-- Google News RSS for headline discovery
-- Optional Groq Free API for summarizing independent news only
+## Data and integrations
 
-Apply `supabase/schema.sql` in the connected Supabase project's SQL Editor. The schema creates private practice positions, a private watchlist, research report history, and usage counters. Each user-owned table has RLS policies. The application uses only the Supabase publishable key.
+- The Odds API: upcoming/live event odds. Its published terms permit commercial application display and derived values, and prohibit reselling the raw feed as a competing data service. Current free plan lists 500 credits/month. One US region × one head-to-head market request is one credit.
+- Supabase: Auth, Postgres, RLS, private user data, odds snapshots, consensus history, run logs and a scheduled Edge Function.
+- Streamlit: signed-in web app and 60-second display polling while the Sports Board is open.
+- Optional Groq: organizes user-authored notes only; it does not read source links or receive Kalshi data.
+- ESPN, TikTok, BBC and other publisher pages remain link-only unless exact commercial/API permission is documented.
+- Kalshi and Polymarket market ingestion are disabled pending product-specific permissions and Arkansas legal review.
 
-Streamlit Community Cloud → app → Settings → Secrets:
+See docs/SOURCE_RIGHTS_MATRIX.md for source restrictions.
 
-```toml
-[supabase]
-url = "https://YOUR-PROJECT.supabase.co"
-publishable_key = "sb_publishable_YOUR_KEY"
-app_url = "https://YOUR-STREAMLIT-APP.streamlit.app"
+## Setup
 
-# Optional. Leave this section out to use the source-based research outline.
-[ai]
-groq_api_key = "YOUR_GROQ_FREE_TIER_API_KEY"
-```
+Python 3.11+, Streamlit, pandas, requests and Supabase Python client.
 
-Never place a Supabase secret/service-role key or provider key in GitHub or in chat. Configure Supabase Auth Site URL and Redirect URLs to match the Streamlit app. The optional AI key is not required for headline search, watchlists, report storage, or practice mode.
+Streamlit Cloud app secrets should contain the Supabase URL and publishable key under the supabase section. Optional AI summaries can be enabled with a Groq API key under the ai section. Never place a Supabase secret/service-role key or provider key in GitHub or chat.
 
-## Automation status
+### Enable scheduled odds collection
 
-A GitHub Actions worker refreshes public sports-news headline feeds about every 30 minutes and publishes `data/sports_news.json` for the Sports Board. The dashboard displays the latest cached headlines without waiting for a user to trigger a search. GitHub scheduled runs can be delayed, and a failed feed may leave some sports without fresh headlines. This background job does not process private watchlists, generate AI briefs, or place trades. Matchup-specific searches and private research remain user-triggered.
+1. Create an API key on https://the-odds-api.com/.
+2. In Supabase Dashboard, open Edge Function Secrets.
+3. Add THE_ODDS_API_KEY and save it there. Do not put it in GitHub or the public Streamlit configuration.
+4. Supabase Cron invokes sports-intelligence-agent every two hours. It makes one request with one market and one US region per run, approximately 360 credits in a 30-day month before retries.
 
-## Kalshi and real-money restrictions
+If the secret is absent, the worker records needs_provider_key and makes no external odds request. The UI polls the database every 60 seconds while open, but collection itself is every two hours, not second-by-second live.
 
-The public version does not connect to a user's Kalshi account, display live Kalshi market data, or place orders. Kalshi market-data AI use and third-party trading require the relevant written permissions and product approvals. The current AI research path filters for independent news and must never receive Kalshi market data, contract rules, prices, order books, or account data.
+## Security and legal boundaries
 
-All practice positions are simulated. Limits are enforced in Postgres: $1,000 starting practice balance, $50 per position, $200 total open exposure, and 50 contracts maximum. Simulated results exclude fees, slippage, and fill constraints.
+- Email/password accounts use Supabase Auth and RLS.
+- Provider API credentials and service keys stay in server-side Edge Function Secrets.
+- No third-party sportsbook accounts, passwords, personal API keys or payment details are collected.
+- No wagers are accepted, routed or executed. No direct bet-slip or affiliate placement links are enabled.
+- Betting age and availability differ by state. Arkansas sportsbook terms require 21+ and in-state location. Prediction-market sports contracts are also subject to ongoing Arkansas litigation. The app is research-only and does not decide an individual's eligibility.
 
-## Privacy and beta limitations
+## Practice limits
 
-User-owned reports, watchlist topics, and practice positions are protected with Supabase RLS. Supabase Free projects can pause after inactivity and do not include automatic backups. Provider quotas and terms can change. The privacy and terms templates in `docs/` need operator details and legal review before public launch.
+The practice ledger uses database-side limits: $1,000 simulated starting balance, $50 per position, $200 total open exposure and 50 contracts maximum. Simulated results exclude fees, spreads, slippage and execution constraints.
+
+## Reliability and beta limitations
+
+Supabase Cron, Edge Functions, Streamlit and upstream APIs have quotas and provider dependencies. The free odds plan is quota-limited; quotes can be delayed, incomplete or incorrect. Supabase Free projects may pause after inactivity and do not include automatic backups. Production launch needs uptime planning, monitoring, backups, incident procedures, provider agreements, privacy/security review and legal advice.
 
 ## Tests
 
-```bash
-python -m compileall -q .
-python -m unittest discover -s tests -v
-```
+Run python -m compileall -q . and python -m unittest discover -s tests -v.
 
-## Deployment
-
-Deploy this repository on Streamlit Community Cloud with `app.py` as the entry point. Add the Supabase settings as Streamlit Secrets. Add the optional AI key only if desired and only through Secrets.
+Deploy on Streamlit Community Cloud with app.py as the entry point. Configure Supabase settings in Streamlit Secrets and the odds API key only in Supabase Edge Function Secrets.
