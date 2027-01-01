@@ -12,6 +12,13 @@ def to_number(value, default=0.0):
         return default
 
 
+def _market_price_cents(market, legacy_key, dollars_key):
+    """Read current Kalshi fixed-point dollar quotes or legacy cent quotes."""
+    if market.get(dollars_key) not in (None, ""):
+        return to_number(market.get(dollars_key)) * 100
+    return to_number(market.get(legacy_key), default=float("nan"))
+
+
 def _percentile(series, ascending=True):
     if len(series) <= 1:
         return pd.Series([50.0] * len(series), index=series.index)
@@ -22,15 +29,15 @@ def analyze_markets(markets):
     """Rank valid markets by observable activity and quote quality."""
     rows = []
     for market in markets:
-        bid = to_number(market.get("yes_bid"))
-        ask = to_number(market.get("yes_ask"))
-        if not (0 < bid <= 99 and 1 <= ask < 100 and ask >= bid):
+        bid = _market_price_cents(market, "yes_bid", "yes_bid_dollars")
+        ask = _market_price_cents(market, "yes_ask", "yes_ask_dollars")
+        if not (pd.notna(bid) and pd.notna(ask) and 0 < bid <= 99 and 1 <= ask < 100 and ask >= bid):
             continue
 
-        volume = max(0.0, to_number(market.get("volume")))
-        volume_24h = max(0.0, to_number(market.get("volume_24h")))
-        open_interest = max(0.0, to_number(market.get("open_interest")))
-        liquidity = max(0.0, to_number(market.get("liquidity")))
+        volume = max(0.0, to_number(market.get("volume_fp", market.get("volume"))))
+        volume_24h = max(0.0, to_number(market.get("volume_24h_fp", market.get("volume_24h"))))
+        open_interest = max(0.0, to_number(market.get("open_interest_fp", market.get("open_interest"))))
+        liquidity = max(0.0, to_number(market.get("liquidity_dollars", market.get("liquidity"))))
         midpoint = (bid + ask) / 2
         spread = ask - bid
 
