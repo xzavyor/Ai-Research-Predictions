@@ -49,6 +49,56 @@ class OrderbookQuoteTests(unittest.TestCase):
         self.assertIn("/markets/orderbooks", get_json.call_args.args[0])
 
     @patch("kalshi_client._get_json")
+    def test_replaces_zero_placeholder_quotes_with_orderbook_prices(self, get_json):
+        get_json.return_value = {
+            "orderbooks": [{
+                "ticker": "PLACEHOLDER",
+                "orderbook_fp": {
+                    "yes_dollars": [["0.4100", "10.00"]],
+                    "no_dollars": [["0.5700", "8.00"]],
+                },
+            }]
+        }
+        result = kalshi_client.add_orderbook_quotes([{
+            "ticker": "PLACEHOLDER",
+            "yes_bid_dollars": "0.0000",
+            "yes_ask_dollars": "0.0000",
+        }])
+        self.assertEqual(result[0]["yes_bid_dollars"], "0.4100")
+        self.assertEqual(result[0]["yes_ask_dollars"], "0.4300")
+
+    @patch("kalshi_client._get_json")
+    def test_preserves_existing_valid_quotes(self, get_json): 
+        get_json.return_value = {
+            "orderbooks": [{
+                "ticker": "VALID",
+                "orderbook_fp": {
+                    "yes_dollars": [["0.4100", "10.00"]],
+                    "no_dollars": [["0.5700", "8.00"]],
+                },
+            }]
+        }
+        result = kalshi_client.add_orderbook_quotes([{
+            "ticker": "VALID",
+            "yes_bid_dollars": "0.3000",
+            "yes_ask_dollars": "0.3500",
+        }])
+        self.assertEqual(result[0]["yes_bid_dollars"], "0.3000")
+        self.assertEqual(result[0]["yes_ask_dollars"], "0.3500")
+
+    @patch("kalshi_client._get_json")
+    def test_supports_legacy_integer_cent_orderbooks(self, get_json):
+        get_json.return_value = {
+            "orderbooks": [{
+                "ticker": "LEGACY",
+                "orderbook": {"yes": [[30, 3]], "no": [[55, 4]]},
+            }]
+        }
+        result = kalshi_client.add_orderbook_quotes([{"ticker": "LEGACY"}])
+        self.assertEqual(result[0]["yes_bid_dollars"], "0.3000")
+        self.assertEqual(result[0]["yes_ask_dollars"], "0.4500")
+
+    @patch("kalshi_client._get_json")
     def test_leaves_quotes_missing_when_orderbook_side_is_empty(self, get_json):
         get_json.return_value = {
             "orderbooks": [{"orderbook_fp": {"yes_dollars": [], "no_dollars": []}}]
