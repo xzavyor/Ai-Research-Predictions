@@ -22,7 +22,6 @@ from risk_manager import (
 from strategy import analyze_markets
 from trade_planner import contract_scenario
 from research import search_news
-from kalshi_demo_client import get_demo_balance
 
 
 # ---------------------------------------------------------------------------
@@ -34,6 +33,29 @@ st.set_page_config(
     layout="wide",
     initial_sidebar_state="expanded",
 )
+
+
+# Public-user authentication uses Streamlit OpenID Connect. Each account gets
+# an isolated paper-trading namespace based on the provider-issued subject ID.
+auth_config = st.secrets.get("auth", {})
+google_config = auth_config.get("google", {}) if hasattr(auth_config, "get") else {}
+if not google_config or not google_config.get("client_id") or not google_config.get("client_secret"):
+    st.title("Kalshi AI is preparing for public accounts")
+    st.info("Secure sign-in is not configured yet. The site owner must add Google OpenID Connect credentials in Streamlit Cloud Secrets before public access can open.")
+    st.stop()
+
+if not st.user.is_logged_in:
+    st.title("Welcome to Kalshi AI")
+    st.write("Sign in securely to open your private research and practice workspace.")
+    st.button("Continue with Google", type="primary", on_click=lambda: st.login("google"))
+    st.caption("Your practice records are separated by account. This app does not place real-money orders.")
+    st.stop()
+
+user_id = st.user.get("sub")
+if not user_id:
+    st.error("Your sign-in provider did not return a stable account identifier. Please contact the site administrator.")
+    st.stop()
+user_email = st.user.get("email", "Signed-in user")
 
 st.markdown(
     """
@@ -110,8 +132,8 @@ def market_activity(market):
     return 0.0
 
 
-def trades_frame():
-    rows = get_trades()
+def trades_frame(user_id):
+    rows = get_trades(user_id)
     columns = [
         "id", "ticker", "side", "entry_price", "contracts",
         "status", "result", "created_at",
@@ -266,7 +288,9 @@ with st.sidebar:
     st.divider()
     refresh_clicked = st.button("Refresh market data", use_container_width=True)
     st.caption("Market listings are cached for 90 seconds.")
-    st.caption("Demo API credentials are read only from Streamlit secrets.")
+    st.caption(f"Signed in as {user_email}")
+    if st.button("Sign out"):
+        st.logout()
 
 if refresh_clicked:
     load_market_data.clear()
@@ -316,68 +340,9 @@ else:
 # ---------------------------------------------------------------------------
 if page == "3. Demo account":
     st.markdown('<div class="section-kicker">ACCOUNT / DEMO ENVIRONMENT</div>', unsafe_allow_html=True)
-    st.header("Connect your Kalshi demo account")
-    st.write(
-        "This first connection step verifies your DEMO API key and reads your "
-        "mock account balance. It cannot place, cancel, or modify orders."
-    )
-    st.warning(
-        "Use a key created inside demo.kalshi.co. Production keys will not work here. "
-        "Never paste your private key into chat, GitHub files, or a public repository."
-    )
-    st.markdown("**Add these values in Streamlit Cloud → your app → Settings → Secrets:**")
-    st.code(
-        '[kalshi_demo]\n'
-        'key_id = "YOUR_DEMO_KEY_ID"\n'
-        'private_key = """-----BEGIN PRIVATE KEY-----\n'
-        'PASTE_YOUR_DEMO_PRIVATE_KEY_HERE\n'
-        '-----END PRIVATE KEY-----"""',
-        language="toml",
-    )
-    try:
-        demo_secrets = st.secrets.get("kalshi_demo", {})
-    except Exception:
-        demo_secrets = {}
-    demo_key_id = demo_secrets.get("key_id", "") if hasattr(demo_secrets, "get") else ""
-    demo_private_key = demo_secrets.get("private_key", "") if hasattr(demo_secrets, "get") else ""
-    if not demo_key_id or not demo_private_key:
-        st.info("The demo API credentials have not been added to Streamlit secrets yet.")
-    elif st.button("Test demo account connection", type="primary"):
-        try:
-            with st.spinner("Verifying your demo API key…"):
-                balance_data = get_demo_balance(demo_key_id, demo_private_key)
-            st.session_state["kalshi_demo_connection"] = balance_data
-            st.success("Connected to Kalshi DEMO. Account balance was retrieved.")
-        except Exception as error:
-            st.session_state.pop("kalshi_demo_connection", None)
-            st.error("The demo connection could not be verified.")
-            st.caption(f"{type(error).__name__}: {error}")
-    balance_data = st.session_state.get("kalshi_demo_connection")
-    if balance_data:
-        raw_balance = balance_data.get("balance")
-        if raw_balance is not None:
-            try:
-                st.metric("Demo cash balance", money(raw_balance))
-            except (TypeError, ValueError):
-                st.write("Kalshi returned a balance field, but its format was unexpected.")
-        else:
-            st.info("The account authenticated successfully. Kalshi's response did not include a standard balance field.")
-        with st.expander("View balance response"):
-            st.json(balance_data)
-    st.divider()
-    st.subheader("What comes next")
-    st.markdown(
-        """
-        1. Verify demo authentication and account reads.
-        2. Add demo-only order placement with a separate confirmation step and strict limits.
-        3. Test fills, cancellations, partial fills, and recovery after errors.
-        4. Keep any AI research integration separate until Kalshi confirms in writing what data use is permitted.
-        """
-    )
-    st.caption(
-        "The current Kalshi Data Terms prohibit using Kalshi Data in connection with AI/ML without prior written authorization. "
-        "This connector does not send account or market data to an AI model."
-    )
+    st.header("Personal exchange connection")
+    st.info("Individual Kalshi account connections are not enabled yet. The previous site-wide demo credential is intentionally hidden so one user can never see another account's balance. A secure per-user credential vault is a separate build step.")
+    st.caption("No shared exchange credentials are displayed or used for signed-in public accounts.")
 
 
 # ---------------------------------------------------------------------------
@@ -733,7 +698,7 @@ elif page == "2. Practice trades":
         "and does not use real money."
     )
 
-    current_trades = get_trades()
+    current_trades = get_trades(user_id)
     exposure = calculate_exposure(current_trades)
     available = get_available_balance(current_trades)
     remaining_exposure = max(0, MAX_EXPOSURE_CENTS - exposure)
@@ -788,10 +753,10 @@ elif page == "2. Practice trades":
         cost_columns[2].metric("Estimated practice cost", money(estimated_cost))
 
         if st.button("Open simulated position", type="primary", use_container_width=True):
-            allowed, reason = check_trade(price, int(contracts), get_trades())
+            allowed, reason = check_trade(price, int(contracts), get_trades(user_id))
             if allowed:
                 try:
-                    trade_id = open_trade(ticker, side, price, int(contracts))
+                    trade_id = open_trade(ticker, side, price, int(contracts), user_id=user_id)
                     st.success(f"Practice position #{trade_id} was saved.")
                     st.rerun()
                 except ValueError as error:
@@ -801,7 +766,7 @@ elif page == "2. Practice trades":
 
     st.divider()
     st.subheader("Your positions")
-    df = trades_frame()
+    df = trades_frame(user_id)
     if df.empty:
         st.info("No practice positions yet. Open one above to start tracking a simulation.")
     else:
@@ -845,7 +810,7 @@ elif page == "2. Practice trades":
             verified = st.checkbox("I checked the official result on Kalshi.")
             if st.button("Save settlement result", disabled=not verified):
                 try:
-                    result = settle_trade(int(selected_trade_id), outcome)
+                    result = settle_trade(int(selected_trade_id), outcome, user_id=user_id)
                     st.success(f"Position settled. Simulated profit/loss: {money(result)}")
                     st.rerun()
                 except ValueError as error:
@@ -865,7 +830,7 @@ elif page == "4. Results":
     st.header("4. Results")
     st.write("This page summarizes only the positions recorded in the paper-trading simulator.")
 
-    df = trades_frame()
+    df = trades_frame(user_id)
     if df.empty:
         st.info("There is no practice history to summarize yet. Open a simulated position first.")
     else:
