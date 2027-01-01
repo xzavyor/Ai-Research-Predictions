@@ -311,7 +311,8 @@ with st.sidebar:
     st.caption("Market listings are cached for 90 seconds.")
     st.caption(f"Signed in as {user_email}")
     if st.button("Sign out"):
-        st.logout()
+        st.session_state.account_user = None
+        st.rerun()
 
 if refresh_clicked:
     load_market_data.clear()
