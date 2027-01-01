@@ -19,6 +19,7 @@ class DashboardSmokeTests(unittest.TestCase):
             "📈 Performance",
             "📘 Beginner guide",
             "🔎 Market scanner",
+            "🔐 Demo account",
         ]
         for page in pages:
             navigation = next(
