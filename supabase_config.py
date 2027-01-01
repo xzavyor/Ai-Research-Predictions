@@ -57,3 +57,19 @@ def read_supabase_settings(secrets):
         DEFAULT_APP_URL,
     )
     return {"url": url, "key": key, "app_url": app_url}
+
+class StreamlitAuthStorage:
+    """Keep Supabase PKCE/session values inside one Streamlit browser session."""
+
+    def __init__(self, session_state, prefix="__supabase_auth__"):
+        self._session_state = session_state
+        self._prefix = prefix
+
+    def get_item(self, key):
+        return self._session_state.get(f"{self._prefix}{key}")
+
+    def set_item(self, key, value):
+        self._session_state[f"{self._prefix}{key}"] = value
+
+    def remove_item(self, key):
+        self._session_state.pop(f"{self._prefix}{key}", None)
