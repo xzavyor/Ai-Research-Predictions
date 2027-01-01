@@ -19,6 +19,7 @@ from risk_manager import (
     get_available_balance,
 )
 from strategy import analyze_markets
+from research import search_news
 
 
 # ---------------------------------------------------------------------------
@@ -169,22 +170,34 @@ def load_market_history(ticker):
     return get_market_history(ticker, period_interval=60)
 
 
+@st.cache_data(ttl=300, show_spinner="Searching recent headlines…")
+def load_news_headlines(query):
+    return search_news(query, limit=15)
+
+
 def history_frame(candles):
     points = []
     for candle in candles:
-        price_data = candle.get("price") or candle.get("yes_bid") or candle.get("yes_ask") or {}
-        if not isinstance(price_data, dict):
-            continue
-
-        close_dollars = price_data.get("close_dollars")
-        close_legacy = price_data.get("close")
+        price_blocks = [
+            candle.get("price") or {},
+            candle.get("yes_bid") or {},
+            candle.get("yes_ask") or {},
+        ]
+        close_cents = None
         try:
-            if close_dollars not in (None, ""):
-                close_cents = float(close_dollars) * 100
-            elif close_legacy not in (None, ""):
-                legacy_value = float(close_legacy)
-                close_cents = legacy_value if abs(legacy_value) > 1 else legacy_value * 100
-            else:
+            for price_data in price_blocks:
+                if not isinstance(price_data, dict):
+                    continue
+                close_dollars = price_data.get("close_dollars")
+                close_legacy = price_data.get("close")
+                if close_dollars not in (None, ""):
+                    close_cents = float(close_dollars) * 100
+                    break
+                if close_legacy not in (None, ""):
+                    # Legacy candlestick responses report integer cent prices.
+                    close_cents = float(close_legacy)
+                    break
+            if close_cents is None:
                 continue
 
             timestamp = candle.get("end_period_ts")
@@ -211,6 +224,7 @@ with st.sidebar:
         "Choose a section",
         [
             "🔎 Market scanner",
+            "📰 News evidence",
             "🧪 Paper trading",
             "📈 Performance",
             "📘 Beginner guide",
@@ -461,6 +475,84 @@ if page == "🔎 Market scanner":
                             )
                 except Exception as error:
                     st.info(f"Price history is unavailable right now: {type(error).__name__}: {error}")
+
+
+# ---------------------------------------------------------------------------
+# News evidence desk — headline discovery, not automated claim verification.
+# ---------------------------------------------------------------------------
+elif page == "📰 News evidence":
+    st.markdown('<div class="section-kicker">External context</div>', unsafe_allow_html=True)
+    st.header("News evidence desk")
+    st.write(
+        "Search recent news headlines about an event or market. Use these links "
+        "to compare coverage and check the original reporting."
+    )
+    if not markets.empty:
+        suggested_query = str(markets.iloc[0]["title"])
+    else:
+        suggested_query = "Kalshi prediction market events"
+    default_query = st.session_state.get("news_query", suggested_query)
+
+    with st.form("news_search_form"):
+        query = st.text_input(
+            "Topic or market name",
+            value=default_query,
+            placeholder="Enter an event, person, company, or market topic",
+            help="A short, specific phrase usually gives better results.",
+        )
+        submitted = st.form_submit_button("Search recent headlines", type="primary")
+
+    if submitted:
+        if not query.strip():
+            st.warning("Enter a topic before searching.")
+        else:
+            st.session_state["news_query"] = query.strip()
+            try:
+                st.session_state["news_articles"] = load_news_headlines(query.strip())
+                st.session_state["news_last_query"] = query.strip()
+                st.session_state["news_error"] = ""
+            except Exception as error:
+                st.session_state["news_error"] = f"{type(error).__name__}: {error}"
+                st.session_state["news_articles"] = []
+
+    if st.session_state.get("news_error"):
+        st.error("The headline search could not be completed.")
+        st.code(st.session_state["news_error"])
+    elif "news_articles" not in st.session_state:
+        st.info("Enter a topic and tap Search recent headlines to begin.")
+    else:
+        articles = st.session_state.get("news_articles", [])
+        st.caption(
+            f"Search: {st.session_state.get('news_last_query', '')} · "
+            f"{len(articles)} headlines returned · headline search is cached for 5 minutes."
+        )
+        if not articles:
+            st.info("No headlines were returned. Try a shorter or more specific search phrase.")
+        else:
+            for article in articles:
+                with st.container(border=True):
+                    st.write(article["title"])
+                    published = article.get("published_at")
+                    if published:
+                        try:
+                            published_label = pd.to_datetime(published, utc=True).strftime("%b %d, %Y · %I:%M %p UTC")
+                        except (TypeError, ValueError):
+                            published_label = published
+                    else:
+                        published_label = "Publication time not supplied"
+                    source_label = article.get("source_name") or article.get("source_domain") or "Unknown publisher"
+                    st.caption(f"{source_label} · {published_label}")
+                    if article.get("summary"):
+                        st.write(article["summary"])
+                    st.link_button("Read article", article["link"])
+
+    st.divider()
+    st.caption(
+        "Source: Google News RSS headline results. This is a discovery aid, not "
+        "an exhaustive web search, independent fact-check, credibility rating, "
+        "or AI-generated conclusion. Headlines and excerpts can be incomplete; "
+        "open the original article and compare multiple reputable sources."
+    )
 
 
 # ---------------------------------------------------------------------------
