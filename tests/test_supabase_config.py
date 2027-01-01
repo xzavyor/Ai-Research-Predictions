@@ -1,6 +1,6 @@
 import unittest
 
-from supabase_config import DEFAULT_APP_URL, read_supabase_settings
+from supabase_config import DEFAULT_APP_URL, StreamlitAuthStorage, read_supabase_settings
 
 
 class SupabaseSettingsTests(unittest.TestCase):
@@ -36,6 +36,19 @@ class SupabaseSettingsTests(unittest.TestCase):
                     "SUPABASE_KEY": key,
                 })
                 self.assertEqual(settings["key"], "")
+
+    def test_streamlit_storage_preserves_pkce_values_between_clients(self):
+        session_state = {}
+        first_client_storage = StreamlitAuthStorage(session_state)
+        first_client_storage.set_item("supabase.auth.token-code-verifier", "pkce-value")
+
+        second_client_storage = StreamlitAuthStorage(session_state)
+        self.assertEqual(
+            second_client_storage.get_item("supabase.auth.token-code-verifier"),
+            "pkce-value",
+        )
+        second_client_storage.remove_item("supabase.auth.token-code-verifier")
+        self.assertIsNone(first_client_storage.get_item("supabase.auth.token-code-verifier"))
 
     def test_missing_settings_return_empty_credentials(self):
         settings = read_supabase_settings({})
