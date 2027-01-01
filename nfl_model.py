@@ -84,44 +84,56 @@ def _walk_forward_features(games: list[dict[str, Any]]) -> tuple[list[dict[str, 
     prepared: list[dict[str, Any]] = []
     current_season: int | None = None
 
+    # Group by calendar date. Every game on the same date uses the same
+    # pre-date team ratings; results are applied only after the full day's
+    # feature rows are created, preventing same-day information leakage.
+    by_date: dict[str, list[dict[str, Any]]] = {}
     for game in games:
-        season = game["season"]
-        if current_season is not None and season != current_season:
-            ratings = {
-                team: INITIAL_ELO + OFFSEASON_REGRESSION * (rating - INITIAL_ELO)
-                for team, rating in ratings.items()
-            }
-        current_season = season
+        by_date.setdefault(str(game.get("gameday") or ""), []).append(game)
 
-        home = game["home_team"]
-        away = game["away_team"]
-        home_rating = ratings.get(home, INITIAL_ELO)
-        away_rating = ratings.get(away, INITIAL_ELO)
-        x_elo, x_home = _feature_pair(home_rating, away_rating, game["neutral_site"])
-        row = {
-            **game,
-            "x_elo": x_elo,
-            "x_home": x_home,
-            "home_rating": home_rating,
-            "away_rating": away_rating,
-        }
-        prepared.append(row)
+    for gameday in sorted(by_date):
+        day_games = by_date[gameday]
+        day_seasons = sorted({int(game["season"]) for game in day_games})
+        season = day_seasons[0] if day_seasons else current_season
+        if season is not None and current_season is not None and season != current_season:
+            for team, rating in list(ratings.items()):
+                ratings[team] = INITIAL_ELO + OFFSEASON_REGRESSION * (rating - INITIAL_ELO)
+        if season is not None:
+            current_season = season
 
-        if not game["completed"]:
-            continue
+        day_updates: list[tuple[str, str, float, float]] = []
+        for game in day_games:
+            home = game["home_team"]
+            away = game["away_team"]
+            home_rating = ratings.get(home, INITIAL_ELO)
+            away_rating = ratings.get(away, INITIAL_ELO)
+            x_elo, x_home = _feature_pair(home_rating, away_rating, game["neutral_site"])
+            prepared.append({
+                **game,
+                "x_elo": x_elo,
+                "x_home": x_home,
+                "home_rating": home_rating,
+                "away_rating": away_rating,
+            })
 
-        home_score = float(game["home_score"])
-        away_score = float(game["away_score"])
-        margin = home_score - away_score
-        actual = 1.0 if margin > 0 else 0.0
-        elo_difference = home_rating + (0 if game["neutral_site"] else HOME_ADVANTAGE) - away_rating
-        expected = 1.0 / (1.0 + 10.0 ** (-elo_difference / 400.0))
-        mov_multiplier = math.log(abs(margin) + 1.0) * (
-            2.2 / (2.2 + 0.001 * abs(home_rating - away_rating))
-        )
-        update = K_FACTOR * mov_multiplier * (actual - expected)
-        ratings[home] = home_rating + update
-        ratings[away] = away_rating - update
+            if not game["completed"]:
+                continue
+
+            home_score = float(game["home_score"])
+            away_score = float(game["away_score"])
+            margin = home_score - away_score
+            actual = 1.0 if margin > 0 else 0.0
+            elo_difference = home_rating + (0 if game["neutral_site"] else HOME_ADVANTAGE) - away_rating
+            expected = 1.0 / (1.0 + 10.0 ** (-elo_difference / 400.0))
+            mov_multiplier = math.log(abs(margin) + 1.0) * (
+                2.2 / (2.2 + 0.001 * abs(home_rating - away_rating))
+            )
+            update = K_FACTOR * mov_multiplier * (actual - expected)
+            day_updates.append((home, away, home_rating + update, away_rating - update))
+
+        for home, away, home_after, away_after in day_updates:
+            ratings[home] = home_after
+            ratings[away] = away_after
 
     return prepared, ratings
 
