@@ -28,8 +28,8 @@ from kalshi_demo_client import get_demo_balance
 # Page setup and visual system
 # ---------------------------------------------------------------------------
 st.set_page_config(
-    page_title="Kalshi AI Research Desk",
-    page_icon="📊",
+    page_title="Kalshi Research Desk",
+    page_icon="K",
     layout="wide",
     initial_sidebar_state="expanded",
 )
@@ -37,22 +37,24 @@ st.set_page_config(
 st.markdown(
     """
     <style>
-      .block-container { padding-top: 1.5rem; padding-bottom: 3rem; }
+      .block-container { max-width: 1440px; padding: 2rem 2.25rem 3rem; }
+      [data-testid="stSidebar"] { border-right: 1px solid rgba(128, 150, 190, 0.16); }
+      [data-testid="stSidebar"] > div:first-child { padding-top: 1.5rem; }
+      [data-testid="stSidebar"] [role="radiogroup"] label { padding: .55rem .65rem; border-radius: 9px; }
+      [data-testid="stSidebar"] [role="radiogroup"] label:hover { background: rgba(128,150,190,.10); }
+      h1, h2, h3 { letter-spacing: -0.035em; }
+      div.stButton > button { border-radius: 9px; font-weight: 650; min-height: 2.55rem; }
+      div[data-testid="stMetric"] { background: rgba(128,150,190,.045); }
+      div[data-testid="stTabs"] button { font-weight: 650; }
+      .topline { display:flex; align-items:center; gap:.55rem; opacity:.65; font-size:.78rem; letter-spacing:.08em; text-transform:uppercase; font-weight:700; }
+      .brand-mark { display:inline-flex; align-items:center; justify-content:center; width:30px; height:30px; border-radius:8px; background:#2D6CDF; color:white; font-weight:850; letter-spacing:-.05em; }
       .hero-panel {
-        padding: 1.35rem 1.5rem;
-        border: 1px solid rgba(128, 150, 190, 0.24);
-        border-radius: 18px;
-        background: linear-gradient(115deg, rgba(42, 91, 166, 0.18), rgba(25, 32, 48, 0.20));
-        margin-bottom: 1rem;
+        padding: 1.55rem 1.7rem; border: 1px solid rgba(128,150,190,.18);
+        border-radius: 16px; background: linear-gradient(115deg, rgba(45,108,223,.13), rgba(25,32,48,.12));
+        margin-bottom: 1.15rem;
       }
-      .hero-kicker {
-        color: #74A7FF; font-size: 0.76rem; font-weight: 700;
-        letter-spacing: 0.12em; text-transform: uppercase;
-      }
-      .hero-title {
-        font-size: clamp(1.65rem, 4vw, 2.5rem); line-height: 1.08;
-        font-weight: 800; margin: 0.35rem 0 0.45rem 0;
-      }
+      .hero-kicker { color:#74A7FF; font-size:.72rem; font-weight:750; letter-spacing:.12em; text-transform:uppercase; }
+      .hero-title { font-size:clamp(1.7rem,4vw,2.35rem); line-height:1.08; font-weight:800; letter-spacing:-.055em; margin:.4rem 0 .5rem; }
       .hero-subtitle { opacity: 0.78; font-size: 1rem; margin: 0; }
       .section-kicker {
         color: #74A7FF; font-size: 0.72rem; font-weight: 700;
@@ -244,16 +246,17 @@ def history_frame(candles):
 # Sidebar navigation and data refresh
 # ---------------------------------------------------------------------------
 with st.sidebar:
-    st.markdown("## 📊 Research Desk")
+    st.markdown('<div class="topline"><span class="brand-mark">K</span> KALSHI RESEARCH</div>', unsafe_allow_html=True)
+    st.markdown("### Workspace")
     page = st.radio(
         "Choose a section",
         [
-            "🔎 Market scanner",
-            "🔐 Demo account",
-            "📰 News evidence",
-            "🧪 Paper trading",
-            "📈 Performance",
-            "📘 Beginner guide",
+            "Market scanner",
+            "Demo account",
+            "News evidence",
+            "Paper trading",
+            "Performance",
+            "Guide",
         ],
         label_visibility="collapsed",
     )
@@ -308,8 +311,8 @@ else:
 # Kalshi demo account connection — read-only balance verification.
 # Credentials are stored in Streamlit secrets, never in source control or UI.
 # ---------------------------------------------------------------------------
-if page == "🔐 Demo account":
-    st.markdown('<div class="section-kicker">Sandbox account connection</div>', unsafe_allow_html=True)
+if page == "Demo account":
+    st.markdown('<div class="section-kicker">ACCOUNT / DEMO ENVIRONMENT</div>', unsafe_allow_html=True)
     st.header("Connect your Kalshi demo account")
     st.write(
         "This first connection step verifies your DEMO API key and reads your "
@@ -377,8 +380,8 @@ if page == "🔐 Demo account":
 # ---------------------------------------------------------------------------
 # Market scanner
 # ---------------------------------------------------------------------------
-if page == "🔎 Market scanner":
-    st.markdown('<div class="section-kicker">Discover and compare</div>', unsafe_allow_html=True)
+if page == "Market scanner":
+    st.markdown('<div class="section-kicker">MARKETS / DISCOVERY</div>', unsafe_allow_html=True)
     st.header("Market scanner")
     st.write(
         "Start here to see which open markets currently have both a YES bid and "
@@ -576,7 +579,7 @@ if page == "🔎 Market scanner":
 # ---------------------------------------------------------------------------
 # News evidence desk — headline discovery, not automated claim verification.
 # ---------------------------------------------------------------------------
-elif page == "📰 News evidence":
+elif page == "News evidence":
     st.markdown('<div class="section-kicker">External context</div>', unsafe_allow_html=True)
     st.header("News evidence desk")
     st.write(
@@ -654,8 +657,8 @@ elif page == "📰 News evidence":
 # ---------------------------------------------------------------------------
 # Paper trading
 # ---------------------------------------------------------------------------
-elif page == "🧪 Paper trading":
-    st.markdown('<div class="section-kicker">Practice without real orders</div>', unsafe_allow_html=True)
+elif page == "Paper trading":
+    st.markdown('<div class="section-kicker">TRADING / SIMULATION</div>', unsafe_allow_html=True)
     st.header("Paper trading")
     st.write(
         "A paper position is a practice record. It does not send an order to Kalshi "
@@ -789,8 +792,8 @@ elif page == "🧪 Paper trading":
 # ---------------------------------------------------------------------------
 # Performance
 # ---------------------------------------------------------------------------
-elif page == "📈 Performance":
-    st.markdown('<div class="section-kicker">Review the practice record</div>', unsafe_allow_html=True)
+elif page == "Performance":
+    st.markdown('<div class="section-kicker">ANALYTICS / PERFORMANCE</div>', unsafe_allow_html=True)
     st.header("Performance")
     st.write("This page summarizes only the positions recorded in the paper-trading simulator.")
 
@@ -853,7 +856,7 @@ elif page == "📈 Performance":
 # Beginner guide
 # ---------------------------------------------------------------------------
 else:
-    st.markdown('<div class="section-kicker">A simple walkthrough</div>', unsafe_allow_html=True)
+    st.markdown('<div class="section-kicker">REFERENCE / GETTING STARTED</div>', unsafe_allow_html=True)
     st.header("Beginner guide")
     st.write("You do not need to know trading terminology to explore this dashboard.")
 
