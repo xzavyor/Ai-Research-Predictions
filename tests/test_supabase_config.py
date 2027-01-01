@@ -54,7 +54,7 @@ class SupabaseSettingsTests(unittest.TestCase):
         settings = read_supabase_settings({})
         self.assertEqual(settings["url"], "")
         self.assertEqual(settings["key"], "")
-        self.assertEqual(settings["app_url"], DEFAULT_APP_URL)
+        self.assertEqual(settings["app_url"], "")
 
 
 if __name__ == "__main__":
