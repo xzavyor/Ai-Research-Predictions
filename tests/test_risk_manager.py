@@ -9,8 +9,8 @@ from risk_manager import (
 )
 
 
-def trade(price, contracts, status="OPEN"):
-    return (1, "TEST", "YES", price, contracts, status, None, "2027-01-01")
+def trade(price, contracts, status="OPEN", result=None):
+    return (1, "TEST", "YES", price, contracts, status, result, "2027-01-01")
 
 
 class RiskManagerTests(unittest.TestCase):
@@ -41,6 +41,20 @@ class RiskManagerTests(unittest.TestCase):
 
     def test_available_balance_is_never_negative(self):
         self.assertEqual(get_available_balance([trade(99, 1500)]), 0)
+
+    def test_available_balance_includes_realized_profit_and_loss(self):
+        trades = [
+            trade(50, 2, "SETTLED", result=100),
+            trade(40, 5, "SETTLED", result=-200),
+            trade(20, 3, "OPEN"),
+        ]
+        self.assertEqual(get_available_balance(trades), 99_840)
+
+    def test_rejects_position_when_realized_losses_leave_insufficient_balance(self):
+        trades = [trade(99, 1100, "SETTLED", result=-99_000)]
+        allowed, message = check_trade(50, 2, trades)
+        self.assertFalse(allowed)
+        self.assertIn("simulated balance", message.lower())
 
 
 if __name__ == "__main__":
