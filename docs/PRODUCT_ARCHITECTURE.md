@@ -1,47 +1,46 @@
-# AI Research Predictions — product architecture and launch gates
+# AI Research Predictions — product architecture
 
 ## Product goal
 
-A multi-user platform where a person can sign in, research event topics, choose an explicit risk budget, and—only after Kalshi's ISV approval—authorize a software workflow to prepare, place, monitor, and manage trades through Kalshi. The user keeps their funds in their Kalshi account; this product is not designed to custody deposits or withdrawals.
+Make independent research easy to understand: users ask a question, compare reporting, see what is known and uncertain, and save their research. The product is an evidence workspace, not a guaranteed betting system.
 
-The intended user experience is simple: a clear opportunity brief, side and contract explanation, entry range, contract quantity, total cost, worst-case loss, estimated payout, fees, and the user-configured risk budget. Any approved execution layer must show a preview and give the user transparent controls. Profit is never guaranteed.
+## Current application
 
-## Current build
+- **Overview:** one obvious starting point for a research question.
+- **Discover:** current independent news headlines, publisher names, dates, excerpts, and original links.
+- **Research Lab:** source-backed evidence brief; optional AI summary separates reported information, counter-evidence, scenarios, unknowns, and update triggers.
+- **My Watchlist:** private saved questions with a one-click research sweep for up to eight topics.
+- **Practice Portfolio:** simulated positions with server-enforced limits.
+- **Research History:** private saved reports.
+- **Settings:** account and privacy controls, feature status, and export.
 
-- Supabase Auth for verified email/password accounts.
-- Supabase Postgres for practice positions, with row-level security.
-- CSV export and self-service account deletion.
-- Manual paper-trading positions while live Kalshi data is gated.
-- News search from independent Google News RSS results.
-- Optional Groq summarization of external headlines only, with source-index references and strict request quotas.
-- No live exchange credentials, no real order endpoints, no autonomous live trading.
+## Data architecture
 
-## Target architecture after written approvals
+Supabase Auth provides verified email/password accounts. Supabase Postgres stores private practice positions, watchlist topics, and research reports. Row Level Security restricts each user's records to their authenticated user ID. Private AI quota tables have RLS enabled and no client policies. The app uses a publishable key only; never put a service-role or secret key in public app configuration.
 
-1. **Identity and user settings:** Supabase Auth; per-user risk settings and audit trail in Postgres. Use only a publishable key in the web app. Never place a Supabase service-role key in browser-facing code or Streamlit Secrets unless it is used by a trusted server-side operation with a narrowly defined purpose.
-2. **Kalshi connection:** integrate through Kalshi's approved ISV/Technology Service Vendor route. Do not ask customers to paste or upload personal Kalshi API keys. Do not proxy their passwords, MFA codes, session cookies, or withdrawal credentials.
-3. **Data permission boundary:** market listings, event descriptions, contract rules, prices, order books, account balances, positions, orders, and fills stay out of third-party AI prompts unless Kalshi explicitly authorizes the specific use in writing. Store and display only the data permitted by the executed agreements.
-4. **Independent research:** gather external sources with publication timestamps, links, and publisher names. Keep unverified statements separate from confirmed facts and show conflicting reporting. Every AI claim must point back to source IDs; missing evidence must be stated.
-5. **Decision support:** after permitted data is available, compare the event rules, independent evidence, fees, spread, depth, liquidity, and risk. Distinguish a market-implied price from the model's independent estimate. No result should be called a guaranteed edge.
-6. **Risk engine:** separate deterministic limits from AI. The model cannot raise or bypass limits. Enforce per-order limits, per-market exposure, portfolio exposure, daily loss limits, maximum number of open positions, category restrictions, minimum liquidity, price collars, stale-quote checks, and no duplicate orders.
-7. **Execution gateway:** only after ISV authorization. Use server-side secrets, idempotency keys, explicit user opt-in, order previews, and strict allowlisted order types. The user can revoke access and trigger a global/user kill switch.
-8. **Monitoring and reconciliation:** reconcile intended orders, accepted orders, partial fills, cancellations, settlements, fees and account balances. Alert on mismatches, API errors, stale data, and unexpected open exposure. Never assume an order filled because a request was sent.
-9. **Withdrawals and custody:** funds remain in the user's Kalshi account. Cash-out is handled on Kalshi's site/app under Kalshi's own procedures; this platform does not collect or hold customer funds.
+The practice ledger uses atomic database functions to enforce limits: $1,000 starting simulated balance, $50 per position, $200 total open exposure, and 50 contracts maximum. The AI usage counter caps optional AI requests. The app can still search and save source-based research without an AI provider key.
 
-## Required launch gates
+## Research and prediction language
 
-- Kalshi ISV and Technology Service Vendor due diligence and agreements.
-- A Kalshi data license for third-party data display and product use.
-- Written, specific permission for AI/ML uses of the intended data sources and fields.
-- Legal review of the commercial model, disclosures, and customer eligibility.
-- Security review and independent penetration testing before real-money access.
-- Production database/backups, monitoring, incident response, data export/deletion, and privacy policy.
-- Test evidence for risk limits, partial fills, duplicate requests, reconnection, API outage, settlement and emergency stop.
+A source-coverage label is based on the number of publisher domains and dated headlines returned. It is not a measure of truth, accuracy, or probability. AI summaries may describe conditional scenarios and a tentative qualitative lean only when multiple sources support it. They must identify counter-evidence, cite the supplied source IDs, and state when no lean can be supported. No numerical probability, guaranteed win rate, or expected return may be invented.
 
-## AI safety design
+The current headline search is a discovery aid, not exhaustive research or fact verification. Users should open original articles, find primary documents, compare independent reporting, and check whether multiple outlets are repeating one underlying source.
 
-The AI may research, explain, compare, draft an order ticket, and alert. It cannot change deterministic risk limits. Once approved, live order placement must be explicitly enabled by the user and constrained by the risk engine. The product must clearly show max loss and fees before execution. Never optimize for turnover or encourage users to recover losses. Never claim that a model guarantees returns.
+## Free-tier automation
 
-## Free-tier constraints
+Research runs on demand. The Watchlist research sweep performs a bounded, user-initiated refresh and saves source-based briefs. It is not a continuously running background agent. Any future scheduled worker must respect source terms, provider quotas, duplicate detection, freshness, audit logging, and account-level controls. It must not place trades.
 
-The current early beta uses free hosting tiers. Free services can pause, have rate limits, and lack production-grade backups or uptime guarantees. Do not represent the beta as suitable for customer funds or unattended live trading until the infrastructure is upgraded and reviewed.
+## Kalshi data and real-money restrictions
+
+The public app does not connect to personal Kalshi accounts, display live Kalshi data, or place real-money orders. Kalshi data display, third-party trading, and AI/ML use of Kalshi data remain gated until the required written ISV, data-license, and AI permissions are received. The independent-news AI path must not receive Kalshi market data, rules, prices, order books, or account details.
+
+## Future approval-gated work
+
+1. Kalshi ISV / Technology Service Vendor approval and a data license.
+2. Specific written permission for each intended AI/ML use of Kalshi data.
+3. Reviewed account connection through the approved route; never collect user passwords or personal API keys.
+4. Independent risk engine with per-order, portfolio, daily-loss, liquidity, stale-quote, price-collar, and duplicate-order checks.
+5. Explicit user authorization, order preview, idempotency, reconciliation, audit logs, and emergency stop.
+6. Production monitoring, backups, incident response, privacy review, and independent security testing.
+
+Any future execution layer must keep customer funds in their own Kalshi account. Profit is never guaranteed. The AI cannot raise or bypass deterministic risk limits.
