@@ -4,28 +4,29 @@ A Streamlit research dashboard with Supabase Auth, row-level-secured practice re
 
 ## Current capabilities
 
-- Loads open public markets using bounded cursor pagination.
+- Includes a test-mode market fixture; production Kalshi market feeds are gated pending written permission.
 - Retrieves two-sided quote information from market listings and uses a bounded batch order-book fallback when quotes are missing.
-- Ranks markets using activity, depth, spread quality, and price balance. These are descriptive market-quality rankings, not forecasts.
-- Shows market details, rule text when returned by the API, and recent hourly price history.
+- Retains descriptive market-ranking code for future authorized use; no live Kalshi market rankings are shown to public users until approved.
+- Retains market-detail and price-history components for future use after the applicable Kalshi data approval.
 - Includes a plain-language YES/NO contract calculator showing estimated entry cost, payout, maximum profit, maximum loss and break-even price, with a two-outcome chart.
 - Includes an AI research and controls roadmap page that clearly identifies current permission and implementation gates; it does not claim an AI model is active.
-- Searches public Google News RSS headline results. This is headline discovery, not full-web research or fact-checking.
-- Records local YES/NO paper positions and simulated P/L.
-- Requires Google sign-in and isolates paper positions by user ID. Per-user Kalshi account connections are not enabled yet.
+- Searches external news headlines independently of Kalshi market data. This is headline discovery, not full-web research or fact-checking.
+- Records simulated YES/NO practice positions and simulated P/L in each user's isolated database rows.
+- Uses Supabase Auth for accounts and Supabase Postgres with RLS for private practice positions. Includes email confirmation, password reset, data export, and account deletion.
 - Includes automated tests and a GitHub Actions workflow.
 
 ## Accounts and persistent practice records
 
 Hosted sign-in uses Supabase Auth, and simulated positions are stored in Supabase Postgres. The application uses only the publishable/anon key; never put the service-role key in Streamlit Secrets. The SQL schema enables Row Level Security so each user can only read, insert, and settle their own practice positions.
 
-Create a free Supabase project, run `supabase/schema.sql` in its SQL Editor, then add to Streamlit Community Cloud → app → Settings → Secrets:
+Create a free Supabase project, run `supabase/schema.sql` in its SQL Editor, then set the Supabase Auth Site URL to your Streamlit app URL and add that URL to Auth → URL Configuration → Redirect URLs. Then add to Streamlit Community Cloud → app → Settings → Secrets:
 
        [supabase]
        url = "https://YOUR-PROJECT.supabase.co"
        anon_key = "YOUR_SUPABASE_PUBLISHABLE_OR_ANON_KEY"
+       app_url = "https://kalshi-ai-dashboard-mnrvatzzoikgdgktpvbgsl.streamlit.app"
 
-Supabase currently lists a Free plan with 50,000 monthly active users and 500 MB of database storage. Free projects can pause after one week of inactivity and the Free plan has no automatic backups. This is an early beta tier, not a reliable always-on production setup. Check the current limits before launch.
+Supabase currently lists a Free plan with 50,000 monthly active users and 500 MB of database storage. Free projects can pause after one week of inactivity and the Free plan has no automatic backups. The default email sender is limited to 2 emails per hour; public sign-up and password reset at scale require configured SMTP. This is an early beta tier, not a reliable always-on production setup. Check the current limits before launch.
 
 ## Demo account connection
 
