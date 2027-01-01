@@ -1,54 +1,44 @@
 # AI Research Predictions — current free-beta setup
 
-This repository is configured to use the existing Supabase project. Do not create another project or choose a paid plan.
+Keep the existing Supabase project and free-beta architecture. Do not create another project or select a paid plan.
 
-## 1. Database schema
+## 1. Supabase project and sign-in
 
-The connected project is named kalshi-ai-dashboard and has project reference iyidgcnoytolzqhtywdl.
+Project: kalshi-ai-dashboard
+Project ref: iyidgcnoytolzqhtywdl
 
-The current supabase/schema.sql has already been applied to that project. It creates:
-- Private practice positions with RLS and atomic practice risk checks.
-- A private research watchlist.
-- Private saved research reports and source links.
-- Private AI usage counters.
+The app uses Supabase email/password authentication, email confirmation, password reset and Row Level Security. Streamlit Cloud → App → Settings → Secrets should contain only the Supabase project URL and publishable key under the supabase section.
 
-The public tables have RLS enabled. The security-definer functions that the app needs are executable only by authenticated users; the legacy automatic-RLS helper is no longer callable by app users.
+Do not put a Supabase secret/service-role key in Streamlit Secrets, GitHub, a browser or chat. Set the Supabase Auth Site URL and Redirect URL to the Streamlit app URL.
 
-## 2. Streamlit Secrets
+## 2. Turn on the background odds agent
 
-Open Streamlit Community Cloud, choose the app, then Settings → Secrets. The app needs:
+The Supabase Edge Function sports-intelligence-agent is deployed. A Supabase Cron job is already scheduled every two hours. It does not make odds requests until the provider API key is configured.
 
-```toml
-[supabase]
-url = "https://iyidgcnoytolzqhtywdl.supabase.co"
-publishable_key = "sb_publishable_YOUR_KEY"
-app_url = "https://kalshi-ai-dashboard-mnrvatzzoikgdgktpvbgsl.streamlit.app"
-```
+1. Create a key on https://the-odds-api.com/.
+2. Open https://supabase.com/dashboard/project/iyidgcnoytolzqhtywdl/settings/functions.
+3. Add the secret name THE_ODDS_API_KEY and paste the API key as its value. Save it.
+4. Return to the app. No redeploy is required.
 
-Use the publishable key only. Never put a Supabase secret key or service-role key in GitHub, chat, or the app's public-facing configuration.
+The provider currently publishes a free plan with 500 credits/month. The worker uses one US region and one head-to-head market per request, approximately 360 credits per 30 days at a two-hour interval. It stores normalized event metadata, odds observations and derived consensus. Raw quote snapshots are not exposed through the public app Data API.
 
-## 3. Supabase Auth URLs
+This plan is not second-by-second real time. The dashboard polls stored data every 60 seconds while open, while the collector runs every two hours. Provider quotas, update intervals and plan terms can change.
 
-In Supabase → Authentication → URL Configuration, set the Site URL to the Streamlit app URL above and add the same URL to Redirect URLs. Keep email confirmation enabled.
+## 3. Optional AI note organizer
 
-## 4. Optional AI research
+AI is optional. It receives user-authored research notes and source URLs only; it cannot open links or fetch article text. If using Groq, add its key to Streamlit Secrets under the ai section. Do not paste keys into chat or commit them to GitHub. If no AI key is configured, Research Lab still saves and displays a structured note without AI.
 
-AI is optional. Headline search, source-based research briefs, saved topics, report history, and simulated practice work without an AI provider key.
+## 4. Live now and still disabled
 
-If you want the optional independent-news summarizer, create a key on the provider's free tier and add it only in Streamlit Secrets:
+- Scheduled odds collection is deployed and scheduled, but waits for THE_ODDS_API_KEY.
+- The Odds API current free tier supports market odds; terms allow commercial display and derived values. The app does not resell its raw feed.
+- ESPN/TikTok/BBC are outbound links only; no scraping or copying.
+- Kalshi/Polymarket data ingestion is disabled pending written product-specific permission and Arkansas legal review.
+- No user account connection, real-money trading, affiliate bet-slip links or automatic wagers are enabled.
+- The app is not a licensed sportsbook and does not determine legal eligibility.
 
-```toml
-[ai]
-groq_api_key = "YOUR_GROQ_FREE_TIER_API_KEY"
-```
+## 5. Limitations
 
-Do not paste keys into chat or commit them to GitHub. The AI only receives filtered independent news headlines and excerpts. It must not receive Kalshi data. Free-tier limits can change.
+The current no-vig market consensus is an aggregate of available bookmaker prices, not an independently validated forecast or expected-value edge. A real predictive model requires licensed historical datasets, time-aware backtesting, calibration and a prospective track record.
 
-## 5. Current product boundaries
-
-- The Watchlist can run a user-initiated research sweep for up to eight saved topics.
-- Background, always-on autonomous research is not active.
-- The app does not connect to personal Kalshi accounts, display live Kalshi market data, or place real-money orders.
-- Simulated practice limits are $50 per position and $200 total open exposure.
-
-Supabase Free may pause after inactivity and does not provide automatic backups. Treat this as a beta, not a production uptime guarantee.
+Supabase Free projects may pause after inactivity and do not include automatic backups. The current free API plan has a small monthly quota and no production SLA. Before public commercial launch, obtain legal advice, provider confirmations for the exact product, security/privacy review, monitoring and backups.
