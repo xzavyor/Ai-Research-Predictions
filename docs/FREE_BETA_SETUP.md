@@ -13,6 +13,18 @@ SUPABASE_URL = "https://iyidgcnoytolzqhtywdl.supabase.co"
 SUPABASE_KEY = "sb_publishable_your_full_key"
 ```
 
+Also set the app's redirect address in Streamlit Secrets (use the exact URL that opens your deployed app):
+
+```toml
+APP_URL = "https://kalshi-ai-dashboard-mnrvatzzoikgdgktpvbgsl.streamlit.app"
+```
+
+Then in Supabase Dashboard → Authentication → URL Configuration:
+1. Set **Site URL** to that same deployed app URL.
+2. Add that exact URL to **Redirect URLs**. You may add the app path wildcard `https://kalshi-ai-dashboard-mnrvatzzoikgdgktpvbgsl.streamlit.app/**` if the app uses paths under the same host.
+
+Supabase uses the Site URL as a fallback for email confirmations and password resets; requested redirect URLs must be on the allow list. See the [Supabase redirect URL guide](https://supabase.com/docs/guides/auth/redirect-urls).
+
 The app also accepts the nested `[supabase]` format with `url` and `publishable_key`. Never put a Supabase secret/service-role key in Streamlit's public app configuration, GitHub or browser code.
 
 ## The Odds API
