@@ -514,7 +514,7 @@ if page == "1. Find markets":
             # Plain-language contract calculator: quote references only, no order is sent.
             st.divider()
             st.subheader("Trade planner — understand the numbers first")
-            st.caption("This calculator uses the current displayed quotes. It does not tell you which outcome will happen or place an order.")
+            st.caption("This calculator uses the current displayed quotes. YES uses the YES ask; NO uses 100¢ minus the YES bid. It does not tell you which outcome will happen or place an order.")
             side_choice = st.radio("Which side are you examining?", ["YES", "NO"], horizontal=True, key=f"planner_side_{ticker}")
             entry_price = int(round(float(selected["yes_ask_cents"] if side_choice == "YES" else 100 - selected["yes_bid_cents"])))
             max_contracts_by_cost = max(1, min(MAX_CONTRACTS, MAX_TRADE_CENTS // max(entry_price, 1)))
