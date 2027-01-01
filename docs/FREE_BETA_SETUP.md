@@ -13,15 +13,9 @@ SUPABASE_URL = "https://iyidgcnoytolzqhtywdl.supabase.co"
 SUPABASE_KEY = "sb_publishable_your_full_key"
 ```
 
-Also set the app's redirect address in Streamlit Secrets (use the exact URL that opens your deployed app):
-
-```toml
-APP_URL = "https://kalshi-ai-dashboard-mnrvatzzoikgdgktpvbgsl.streamlit.app"
-```
-
-Then in Supabase Dashboard → Authentication → URL Configuration:
-1. Set **Site URL** to that same deployed app URL.
-2. Add that exact URL to **Redirect URLs**. You may add the app path wildcard `https://kalshi-ai-dashboard-mnrvatzzoikgdgktpvbgsl.streamlit.app/**` if the app uses paths under the same host.
+The app now reads its current browser URL at runtime for confirmation and password-reset redirects, so you do not need an `APP_URL` secret. In Supabase Dashboard → Authentication → URL Configuration:
+1. Set **Site URL** to the current deployed Streamlit app URL.
+2. Add the current app URL to **Redirect URLs**. For Streamlit-hosted apps, you can allow app routes with a host-specific wildcard such as `https://YOUR-APP-NAME.streamlit.app/**`.
 
 Supabase uses the Site URL as a fallback for email confirmations and password resets; requested redirect URLs must be on the allow list. See the [Supabase redirect URL guide](https://supabase.com/docs/guides/auth/redirect-urls).
 
