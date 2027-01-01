@@ -248,7 +248,7 @@ def save_report(question, brief, source_urls, evidence_level="Insufficient"):
 def load_agent_status():
     try:
         rows = supabase_client.table("agent_status").select(
-            "status,last_heartbeat,last_odds_refresh_at,odds_last_sport_key,odds_event_count,odds_books_count,odds_requests_remaining,odds_status,odds_error,cfbd_status,last_cfbd_refresh_at,cfbd_games_count,cfbd_error,kalshi_status,tiktok_status,publisher_news_status"
+            "status,last_heartbeat,last_odds_refresh_at,odds_last_sport_key,odds_event_count,odds_books_count,odds_requests_remaining,odds_status,odds_error,cfbd_status,last_cfbd_refresh_at,cfbd_games_count,cfbd_error,nfl_model_status,last_nfl_sync_at,nfl_games_count,nfl_model_error,kalshi_status,tiktok_status,publisher_news_status"
         ).eq("id", 1).limit(1).execute().data or []
         return rows[0] if rows else {}
     except Exception:
@@ -580,6 +580,149 @@ if page == "Sports Board":
             st.markdown("[Model data provided by CollegeFootballData.com](https://collegefootballdata.com/) · [Market data provided by The Odds API](https://the-odds-api.com/)")
 
         render_college_football_model()
+
+    if selected_sport == "NFL":
+        @st.fragment(run_every="60s")
+        def render_nfl_model():
+            st.markdown("---")
+            st.markdown("#### NFL · independent model vs market")
+            try:
+                nfl_status_rows = supabase_client.table("agent_nfl_model_status").select(
+                    "status,last_sync_at,source_updated_at,games_stored,training_games,holdout_games,holdout_brier,baseline_brier,holdout_accuracy,predictions_count,last_error"
+                ).eq("id", 1).limit(1).execute().data or []
+                nfl_status = nfl_status_rows[0] if nfl_status_rows else {}
+            except Exception:
+                nfl_status = {}
+                st.error("The NFL model status could not be loaded.")
+
+            nfl_state = str(nfl_status.get("status") or "waiting_for_first_sync")
+            metric_cols = st.columns(4)
+            metric_cols[0].metric("Model", nfl_state.replace("_", " ").title())
+            metric_cols[1].metric("Games archived", int(nfl_status.get("games_stored") or 0))
+            metric_cols[2].metric("Training sample", int(nfl_status.get("training_games") or 0))
+            metric_cols[3].metric("Holdout sample", int(nfl_status.get("holdout_games") or 0))
+
+            if nfl_state == "waiting_for_first_sync":
+                st.info("The NFL data agent is waiting for its first schedule release check. No API key is required.")
+            elif nfl_state == "warming_up":
+                st.info("The NFL Elo model is waiting for enough training and holdout seasons. No percentages are published yet.")
+            elif nfl_state == "research_only":
+                st.warning("The NFL model did not beat its historical-rate baseline by the required margin. No probabilities are published.")
+            elif nfl_state == "validated":
+                st.success("The NFL model passed its current time-ordered holdout check. This is not a guarantee of future accuracy.")
+            elif nfl_state == "error":
+                st.error("NFL data agent: " + str(nfl_status.get("last_error") or "Unknown error")[:350])
+
+            if nfl_status.get("holdout_brier") is not None:
+                brier_cols = st.columns(3)
+                brier_cols[0].metric("Model Brier", f"{float(nfl_status['holdout_brier']):.3f}")
+                brier_cols[1].metric("Baseline Brier", f"{float(nfl_status.get('baseline_brier') or 0):.3f}")
+                accuracy = nfl_status.get("holdout_accuracy")
+                brier_cols[2].metric("Holdout accuracy", f"{float(accuracy) * 100:.1f}%" if accuracy is not None else "—")
+                st.caption("The score-only Elo model uses historical final results, home/neutral site and walk-forward team ratings. It does not include injuries, depth charts or player availability.")
+            if nfl_status.get("last_sync_at"):
+                st.caption(f"Last schedule sync: {format_time(nfl_status.get('last_sync_at'))} · Source timestamp {nfl_status.get('source_updated_at') or 'unavailable'}")
+
+            if nfl_state != "validated":
+                st.caption("The model only publishes future probabilities after its later-season holdout score beats the baseline.")
+                return
+
+            try:
+                nfl_predictions = supabase_client.table("agent_nfl_predictions").select(
+                    "game_id,season,game_type,week,gameday,home_team,away_team,neutral_site,home_win_probability,away_win_probability,holdout_brier,baseline_brier,holdout_accuracy,training_games,holdout_games"
+                ).order("gameday", desc=False).limit(50).execute().data or []
+            except Exception:
+                nfl_predictions = []
+                st.warning("Validated NFL forecasts could not be loaded.")
+            if not nfl_predictions:
+                st.info("The model is validated, but there are no future NFL games with forecast rows at this time.")
+                return
+
+            team_names = {
+                "ARI": "Arizona Cardinals", "ATL": "Atlanta Falcons", "BAL": "Baltimore Ravens",
+                "BUF": "Buffalo Bills", "CAR": "Carolina Panthers", "CHI": "Chicago Bears",
+                "CIN": "Cincinnati Bengals", "CLE": "Cleveland Browns", "DAL": "Dallas Cowboys",
+                "DEN": "Denver Broncos", "DET": "Detroit Lions", "GB": "Green Bay Packers",
+                "HOU": "Houston Texans", "IND": "Indianapolis Colts", "JAX": "Jacksonville Jaguars",
+                "KC": "Kansas City Chiefs", "LA": "Los Angeles Rams", "LAC": "Los Angeles Chargers",
+                "LV": "Las Vegas Raiders", "MIA": "Miami Dolphins", "MIN": "Minnesota Vikings",
+                "NE": "New England Patriots", "NO": "New Orleans Saints", "NYG": "New York Giants",
+                "NYJ": "New York Jets", "PHI": "Philadelphia Eagles", "PIT": "Pittsburgh Steelers",
+                "SEA": "Seattle Seahawks", "SF": "San Francisco 49ers", "TB": "Tampa Bay Buccaneers",
+                "TEN": "Tennessee Titans", "WAS": "Washington Commanders",
+            }
+
+            fresh_cutoff = (datetime.now(timezone.utc) - timedelta(hours=18)).isoformat()
+            try:
+                odds_events = supabase_client.table("agent_odds_events").select(
+                    "event_id,home_team,away_team,last_observed_at"
+                ).eq("sport_key", "americanfootball_nfl").gte("last_observed_at", fresh_cutoff).limit(50).execute().data or []
+                nfl_event_ids = [event["event_id"] for event in odds_events]
+                quote_history = []
+                if nfl_event_ids:
+                    quote_history = supabase_client.table("agent_odds_consensus_history").select(
+                        "event_id,outcome_name,consensus_probability,books_count,observed_at"
+                    ).in_("event_id", nfl_event_ids).order("observed_at", desc=True).limit(700).execute().data or []
+            except Exception:
+                odds_events, quote_history = [], []
+                st.caption("The latest NFL market comparison is unavailable. Model forecasts remain visible with their own validation metrics.")
+
+            latest_quotes = {}
+            for quote in quote_history:
+                key = (quote.get("event_id"), str(quote.get("outcome_name") or "").strip().lower())
+                if key not in latest_quotes:
+                    latest_quotes[key] = quote
+
+            events_by_teams = {}
+            for event in odds_events:
+                pair = (
+                    str(event.get("home_team") or "").strip().lower(),
+                    str(event.get("away_team") or "").strip().lower(),
+                )
+                events_by_teams[pair] = event
+
+            rows = []
+            for item in nfl_predictions:
+                home_abbr = str(item.get("home_team") or "").strip().upper()
+                away_abbr = str(item.get("away_team") or "").strip().upper()
+                home_name = team_names.get(home_abbr)
+                away_name = team_names.get(away_abbr)
+                home_probability = float(item.get("home_win_probability") or 0)
+                away_probability = float(item.get("away_win_probability") or 0)
+                event = events_by_teams.get((
+                    home_name.lower() if home_name else "",
+                    away_name.lower() if away_name else "",
+                ))
+                market_home = None
+                market_age = "Not matched"
+                if event and home_name:
+                    market_row = latest_quotes.get((event["event_id"], home_name.lower()))
+                    if market_row:
+                        market_home = float(market_row.get("consensus_probability") or 0)
+                    try:
+                        age = max(0.0, (datetime.now(timezone.utc) - datetime.fromisoformat(
+                            str(event.get("last_observed_at")).replace("Z", "+00:00")
+                        )).total_seconds() / 3600)
+                        market_age = f"{age:.1f}h"
+                    except (TypeError, ValueError):
+                        market_age = "Time unavailable"
+                gap = (home_probability - market_home) * 100 if market_home is not None else None
+                rows.append({
+                    "Matchup": f"{home_name or home_abbr} vs {away_name or away_abbr}",
+                    "Week": item.get("week") or "—",
+                    "Date": str(item.get("gameday") or "—"),
+                    "Model home": f"{home_probability * 100:.1f}%",
+                    "Model away": f"{away_probability * 100:.1f}%",
+                    "Market home": f"{market_home * 100:.1f}%" if market_home is not None else "—",
+                    "Model − market": f"{gap:+.1f} pp" if gap is not None else "—",
+                    "Market age": market_age,
+                })
+            st.dataframe(pd.DataFrame(rows), use_container_width=True, hide_index=True)
+            st.caption("The model–market gap is a research disagreement, not an expected-value estimate or a wager instruction. Unmatched or stale market data is left blank.")
+            st.markdown("[Schedule and results data provided by nflverse](https://nflverse.com/data.html) · [Bookmaker market data provided by The Odds API](https://the-odds-api.com/)")
+            st.caption("NFL Elo baseline: 1999+ schedule/results, walk-forward Elo ratings, later-season holdout validation. This model does not include injuries, depth charts, weather or player-level inputs.")
+
+        render_nfl_model()
 
     st.markdown("---")
     st.markdown("#### Research this matchup")
@@ -1012,6 +1155,24 @@ elif page == "Settings":
     cc.metric("Validated forecasts", int(cfb_current.get("predictions_count") or 0))
     if cfb_current.get("last_error"):
         st.caption("CFB agent note: " + str(cfb_current["last_error"])[:350])
+    st.markdown("### NFL research model")
+    st.write("The NFL agent uses the public nflverse schedule/results release, which is updated when its upstream source changes. It checks the provider timestamp every 30 minutes and downloads the compressed schedule only when that timestamp changes. No API key is needed.")
+    nfl_current = {}
+    if supabase_client is not None:
+        try:
+            nfl_rows = supabase_client.table("agent_nfl_model_status").select(
+                "status,last_sync_at,games_stored,training_games,holdout_games,holdout_brier,baseline_brier,predictions_count,last_error"
+            ).eq("id", 1).limit(1).execute().data or []
+            nfl_current = nfl_rows[0] if nfl_rows else {}
+        except Exception:
+            st.caption("NFL model status is temporarily unavailable.")
+    na, nb, nc = st.columns(3)
+    na.metric("NFL model", str(nfl_current.get("status") or "Waiting").replace("_", " ").title())
+    nb.metric("NFL games archived", int(nfl_current.get("games_stored") or 0))
+    nc.metric("Validated forecasts", int(nfl_current.get("predictions_count") or 0))
+    if nfl_current.get("last_error"):
+        st.caption("NFL agent note: " + str(nfl_current["last_error"])[:350])
+    st.markdown("[nflverse data and attribution details](https://nflverse.com/data.html)")
     st.markdown("### AI summaries")
     st.write("Optional Groq summaries process only notes you write and the source URLs you add as references. The AI does not open links, ingest odds feeds, read publisher articles or receive Kalshi data.")
     st.markdown("[Groq API keys](https://console.groq.com/keys)")
