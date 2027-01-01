@@ -3,81 +3,75 @@ from unittest.mock import Mock, patch
 
 import requests
 
-from ai_research import summarize_external_news
+from ai_research import summarize_research_notes
 
 
 class AIResearchTests(unittest.TestCase):
     @patch("ai_research.requests.post")
-    def test_sends_only_independent_article_fields_and_returns_summary(self, post):
+    def test_summarizes_user_authored_notes_without_fetching_sources(self, post):
         response = Mock()
         response.json.return_value = {
-            "choices": [{"message": {"content": "Coverage is mixed [1]."}}]
+            "choices": [{"message": {"content": "The notes support two scenarios [User notes]."}}]
         }
         response.raise_for_status.return_value = None
         post.return_value = response
 
-        result = summarize_external_news(
-            "inflation report",
-            [{
-                "title": "Inflation report released",
-                "summary": "Prices rose modestly.",
-                "source_name": "Example News",
-                "published_at": "2027-01-01T10:00:00Z",
-                "link": "https://example.com/article",
-            }],
+        result = summarize_research_notes(
+            "What could affect this matchup?",
+            "The starting quarterback missed practice on Thursday. The backup completed most first-team reps.",
+            ["https://www.espn.com/example"],
             "test-key",
         )
-        self.assertEqual(result, "Coverage is mixed [1].")
+        self.assertEqual(result, "The notes support two scenarios [User notes].")
         body = post.call_args.kwargs["json"]
         self.assertEqual(body["model"], "openai/gpt-oss-20b")
-        self.assertIn("Kalshi Data", body["messages"][0]["content"])
-        self.assertNotIn("https://example.com/article", body["messages"][1]["content"])
+        prompt = body["messages"][1]["content"]
+        self.assertIn("starting quarterback", prompt)
+        self.assertIn("https://www.espn.com/example", prompt)
+        self.assertIn("cannot open links", body["messages"][0]["content"].lower())
+        self.assertIn("never issue a bet pick", body["messages"][0]["content"].lower())
 
-    def test_requires_topic_key_and_articles(self):
+    def test_requires_question_notes_and_key(self):
         with self.assertRaises(ValueError):
-            summarize_external_news("", [], "key")
+            summarize_research_notes("", "Long enough notes to meet the minimum input length.", [], "key")
         with self.assertRaises(ValueError):
-            summarize_external_news("topic", [], "key")
+            summarize_research_notes("A specific question", "too short", [], "key")
         with self.assertRaises(ValueError):
-            summarize_external_news("topic", [{"title": "headline"}], "")
+            summarize_research_notes("A specific question", "Long enough notes to meet the minimum input length.", [], "")
 
     @patch("ai_research.requests.post")
-    def test_raw_query_is_not_sent_to_ai_and_kalshi_references_are_filtered(self, post):
+    def test_only_user_notes_and_link_references_enter_prompt(self, post):
         response = Mock()
         response.json.return_value = {
-            "choices": [{"message": {"content": "Independent coverage is limited [1]."}}]
+            "choices": [{"message": {"content": "Evidence remains incomplete."}}]
         }
         response.raise_for_status.return_value = None
         post.return_value = response
-        articles = [
-            {"title": "General economic report", "summary": "Official data was released."},
-            {"title": "Kalshi market price moves", "summary": "Market activity."},
-            {"title": "KXINFLATION-2027 order book update", "summary": "YES bid changed."},
-        ]
 
-        summarize_external_news("RAW KALSHI CONTRACT QUESTION", articles, "test-key")
-
+        summarize_research_notes(
+            "Research question",
+            "My own notes say the roster was updated yesterday and the coach discussed player availability.",
+            ["https://www.ncaa.com/news/example"],
+            "test-key",
+        )
         prompt = post.call_args.kwargs["json"]["messages"][1]["content"]
-        self.assertNotIn("RAW KALSHI CONTRACT QUESTION", prompt)
-        self.assertIn("General economic report", prompt)
+        self.assertIn("My own notes", prompt)
+        self.assertIn("https://www.ncaa.com/news/example", prompt)
         self.assertNotIn("Kalshi market price", prompt)
-        self.assertNotIn("KXINFLATION", prompt)
-
-    def test_rejects_only_kalshi_related_source_material(self):
-        with self.assertRaisesRegex(ValueError, "No eligible independent-news sources"):
-            summarize_external_news(
-                "topic",
-                [{"title": "Kalshi order book", "summary": "Kalshi market details"}],
-                "test-key",
-            )
+        self.assertNotIn("order book", prompt.lower())
 
     @patch("ai_research.requests.post")
-    def test_surfaces_provider_http_errors(self, post):
+    def test_rejects_provider_http_errors_with_safe_message(self, post):
         response = Mock()
         response.raise_for_status.side_effect = requests.HTTPError("rate limited")
         post.return_value = response
-        with self.assertRaises(requests.HTTPError):
-            summarize_external_news("topic", [{"title": "headline"}], "test-key")
+        with self.assertRaisesRegex(RuntimeError, "AI provider could not complete"):
+            summarize_research_notes(
+                "A specific question",
+                "My own research notes are long enough to pass the minimum input size.",
+                [],
+                "test-key",
+            )
 
 
 if __name__ == "__main__":
