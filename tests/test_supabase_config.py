@@ -1,6 +1,6 @@
 import unittest
 
-from supabase_config import DEFAULT_APP_URL, StreamlitAuthStorage, read_supabase_settings
+from supabase_config import StreamlitAuthStorage, read_supabase_settings
 
 
 class SupabaseSettingsTests(unittest.TestCase):
