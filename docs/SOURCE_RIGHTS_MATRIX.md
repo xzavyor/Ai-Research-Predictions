@@ -20,6 +20,7 @@ Official terms: https://the-odds-api.com/terms-and-conditions.html
 Official pricing/coverage: https://the-odds-api.com/  
 Official API documentation: https://the-odds-api.com/liveapi/guides/v4/
 
+| [nflverse schedule/results release](https://nflverse.com/data.html) | NFL schedules, team abbreviations, kickoff dates, venue/neutral-site flag and final scores | **Enabled** | The released schedule dataset is published under CC BY 4.0; commercial use and derived models are allowed with attribution. We use only the schedules release and only game identifiers, season/type/week/date, team abbreviations, scores and neutral-site fields. We do not ingest the FTN charting dataset (CC BY-SA 4.0), betting-line columns, logos, team marks, player likenesses, photos or broadcasts. The release timestamp is checked every 30 minutes; the 2.2 MB CSV is downloaded compressed only if its timestamp changes. | Attribute nflverse and schedule maintainer Lee Sharpe; link to https://nflverse.com/data.html. |
 | [CollegeFootballData.com](https://collegefootballdata.com/) | FBS games, historical results, pregame Elo fields, team/player statistics and other historical data | **Enabled once the server API key is configured** | Terms effective 12 August 2026 expressly allow commercial websites/apps, private caching, historical analysis, backtesting, feature engineering, model training and commercialization of independently created derived outputs. Raw API data may not be redistributed as a dataset, bulk download, raw feed, public database mirror or substitute API; users must not receive direct/programmatic access to stored raw responses. Free tier currently lists 1,000 shared calls/month; College Football and College Basketball share the same quota pool. The agent uses one season call per two-hour run during a 10-season backfill, then one current-season call every two hours (~360/month). Free tier is historical/basic and does not include the live play-by-play tier. API key is non-transferable and must be server-side. Terms do not grant NCAA/team trademarks, logos, player likenesses, photos, audio or broadcast rights. | Attribution is appreciated and recommended: “Data provided by CollegeFootballData.com.” |
 
 ## Link-only publisher and social sources
@@ -77,6 +78,19 @@ Official references:
 - Polymarket US eligibility and availability: https://polymarket.us/trust and https://polymarket.us/affiliates
 - Polymarket App Terms: https://polymarket.us/tos
 - Polymarket.com international terms: https://polymarket.com/tos
+
+## nflverse schedule dataset and NFL model
+
+The public nflverse schedule release is part of the nflverse-data repository. The nflverse data page says most releases (except FTN datasets) are under CC BY 4.0; FTN charting data is CC BY-SA 4.0 and is excluded from this product. The schedules dataset includes NFL game schedules and results dating from 1999 onward, and the source timestamp is updated when the upstream data changes, with updates every few minutes on game days.
+
+The worker checks only the small source timestamp every 30 minutes. If it changes, it downloads the compressed `games.csv.gz` release, parses core schedule/result columns, and stores only those fields. The current integration does not ingest Vegas line columns, player data, FTN data, team logos, photos, audio, broadcast footage or other separately protected media. The model derives its own team Elo ratings from the historical completed scores.
+
+Attribution: “Data provided by nflverse; schedule data maintained by Lee Sharpe.” This is not an NFL-affiliated product. Public release availability is not a warranty or uptime SLA.
+
+Official references:
+- Data catalog, schedule fields, license split and update cadence: https://nflverse.com/data.html
+- Schedule data release: https://github.com/nflverse/nflverse-data/releases/tag/schedules
+- Maintainer source: https://github.com/nflverse/nfldata
 
 ## CollegeFootballData.com terms and the model backfill
 
