@@ -1,5 +1,5 @@
 
-name: Kalshi AI Tests
+name: AI Research Predictions Tests
 
 on:
   push:
