@@ -52,7 +52,7 @@ def read_supabase_settings(secrets):
     app_url = _first_nonempty(
         nested.get("app_url"),
         root.get("APP_URL"),
-        DEFAULT_APP_URL,
+        "",
     )
     return {"url": url, "key": key, "app_url": app_url}
 
