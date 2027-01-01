@@ -19,7 +19,7 @@ def contract_scenario(side, yes_bid_cents, yes_ask_cents, contracts):
         raise ValueError("YES bid and ask must be valid quotes with ask at or above bid")
     if count != contracts or count < 1:
         raise ValueError("Contracts must be a positive whole number")
-    entry = ask if side == "YES" else 100 - bid
+    entry = int(round(ask if side == "YES" else 100 - bid))
     if not 1 <= entry <= 99:
         raise ValueError("Calculated entry price is outside the valid range")
     cost = int(round(entry * count))
