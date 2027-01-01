@@ -248,7 +248,7 @@ def save_report(question, brief, source_urls, evidence_level="Insufficient"):
 def load_agent_status():
     try:
         rows = supabase_client.table("agent_status").select(
-            "status,last_heartbeat,last_odds_refresh_at,odds_event_count,odds_books_count,odds_requests_remaining,odds_status,odds_error,kalshi_status,tiktok_status,publisher_news_status"
+            "status,last_heartbeat,last_odds_refresh_at,odds_last_sport_key,odds_event_count,odds_books_count,odds_requests_remaining,odds_status,odds_error,kalshi_status,tiktok_status,publisher_news_status"
         ).eq("id", 1).limit(1).execute().data or []
         return rows[0] if rows else {}
     except Exception:
@@ -318,8 +318,8 @@ if page == "Sports Board":
                 is_stale = True
         s1, s2, s3, s4 = st.columns(4)
         s1.metric("Agent", str(status.get("odds_status") or "Not configured").replace("_", " ").title())
-        s2.metric("Events tracked", int(status.get("odds_event_count") or 0))
-        s3.metric("Books seen", int(status.get("odds_books_count") or 0))
+        s2.metric("Events in latest pull", int(status.get("odds_event_count") or 0))
+        s3.metric("Books in latest pull", int(status.get("odds_books_count") or 0))
         s4.metric("API credits left", status.get("odds_requests_remaining") if status.get("odds_requests_remaining") is not None else "—")
         if not status.get("last_odds_refresh_at"):
             st.warning("The background market collector is installed but needs a The Odds API key before it can start collecting.")
@@ -331,6 +331,8 @@ if page == "Sports Board":
             st.warning("The last odds snapshot is older than three hours. Treat the prices as stale until the next successful collector run.")
         else:
             st.caption(f"Last background snapshot: {format_time(updated)} · scheduled every two hours on the free 500-credit plan.")
+        if status.get("last_odds_refresh_at"):
+            st.caption(f"Last league pulled: {status.get('odds_last_sport_key') or 'Unknown'} · one of eight feeds is checked every two hours; each feed rotates about every 16 hours on the free quota.")
         if status.get("odds_error"):
             st.caption("Agent note: " + str(status.get("odds_error"))[:300])
 
@@ -338,10 +340,12 @@ if page == "Sports Board":
     @st.fragment(run_every="60s")
     def render_odds_events(sport_name):
         try:
-            cutoff_iso = (datetime.now(timezone.utc) - timedelta(hours=4)).replace(microsecond=0).isoformat()
+            now_utc = datetime.now(timezone.utc)
+            cutoff_iso = (now_utc - timedelta(hours=4)).replace(microsecond=0).isoformat()
+            fresh_cutoff = (now_utc - timedelta(hours=18)).replace(microsecond=0).isoformat()
             event_rows = supabase_client.table("agent_odds_events").select(
                 "event_id,sport_key,sport_title,home_team,away_team,commence_time,last_observed_at,source_url"
-            ).gte("commence_time", cutoff_iso).order("commence_time", desc=False).limit(60).execute().data or []
+            ).gte("commence_time", cutoff_iso).gte("last_observed_at", fresh_cutoff).order("commence_time", desc=False).limit(60).execute().data or []
         except Exception:
             event_rows = []
             st.error("The odds event store could not be reached.")
@@ -350,7 +354,7 @@ if page == "Sports Board":
             return any(key == token or (token.endswith("_") and key.startswith(token)) or (token == "tennis" and "tennis" in key) for token in sport_keys[sport_name])
         filtered = [item for item in event_rows if matches_sport(item)]
         if not filtered:
-            st.info(f"No upcoming or live {sport_name} events are in the most recent odds snapshot. The free feed only returns events currently covered by its bookmakers.")
+            st.info(f"No upcoming {sport_name} events were returned in the last fresh sport-specific snapshot. This league is checked on a rotating schedule, roughly every 16 hours; an empty board does not mean no game exists.")
             if sport_name == "College Football":
                 st.markdown("[Open the NCAA football scoreboard](https://sportscore.com/gridiron/)")
             return
@@ -396,7 +400,16 @@ if page == "Sports Board":
                     st.caption("No-vig average across available bookmaker quotes. This is market consensus, not an independently validated forecast or bet recommendation.")
                 else:
                     st.info("Event found, but no valid two-sided moneyline quotes were supplied in the last snapshot.")
-                st.caption(f"Snapshot observed: {format_time(event.get('last_observed_at'))} · Source: The Odds API")
+                observed_at = event.get("last_observed_at")
+                try:
+                    observed_dt = datetime.fromisoformat(str(observed_at).replace("Z", "+00:00"))
+                    age_hours = max(0.0, (datetime.now(timezone.utc) - observed_dt).total_seconds() / 3600)
+                    freshness = "FRESH" if age_hours <= 3 else ("AGED" if age_hours <= 9 else "STALE")
+                    st.caption(f"{freshness} snapshot · observed {format_time(observed_at)} · {age_hours:.1f}h old · The Odds API")
+                    if age_hours > 9:
+                        st.warning("This market snapshot is aging. Do not treat it as a current executable quote.")
+                except (TypeError, ValueError):
+                    st.caption("Snapshot time unavailable · The Odds API")
         if movement_rows:
             st.markdown("#### 24-hour market movement")
             movement_event_options = {
@@ -834,7 +847,7 @@ elif page == "Settings":
     st.markdown("### Activate the scheduled sports-odds collector")
     st.write("The background worker is already deployed and scheduled. It needs one provider key before it can collect data.")
     st.markdown("[Create a free The Odds API account](https://the-odds-api.com/)")
-    st.caption("The provider currently lists a free Starter plan with 500 credits per month. This app's collector makes one request for one market and one US region every two hours, which is approximately 360 credits in a 30-day month before retries. Provider pricing and quotas can change.")
+    st.caption("The provider currently lists a free Starter plan with 500 credits per month. This app makes one request for one market and one US region every two hours, approximately 360 credits in a 30-day month. It rotates across eight sport feeds, so each feed is checked about every 16 hours. Provider pricing and quotas can change.")
     st.markdown("1. Create your free API key at The Odds API.")
     st.markdown("2. Open [Supabase Edge Function Secrets](https://supabase.com/dashboard/project/iyidgcnoytolzqhtywdl/settings/functions).")
     st.markdown("3. Add a secret with the exact name `THE_ODDS_API_KEY` and paste the provider key as its value, then save.")
@@ -847,15 +860,16 @@ elif page == "Settings":
     c1.metric("Credits remaining", current_status.get("odds_requests_remaining") if current_status.get("odds_requests_remaining") is not None else "—")
     if current_status.get("odds_error"):
         st.caption("Collector note: " + str(current_status["odds_error"])[:400])
-    st.caption("The worker polls the provider every two hours. The website checks saved data every 60 seconds while the page is open. It is not a second-by-second real-time feed.")
+    st.caption("The worker checks one sport-specific feed every two hours and rotates through eight feeds; each individual sport is checked about every 16 hours. The website checks saved data every 60 seconds while the page is open. This is not a second-by-second real-time feed.")
     st.markdown("### AI summaries")
     st.write("Optional Groq summaries process only notes you write and the source URLs you add as references. The AI does not open links, ingest odds feeds, read publisher articles or receive Kalshi data.")
     st.markdown("[Groq API keys](https://console.groq.com/keys)")
     st.caption("To enable AI summaries, add `[ai]` with `groq_api_key = \"YOUR_KEY\"` to Streamlit Cloud → App → Settings → Secrets. The AI feature remains optional.")
     st.markdown("### Jurisdiction and age")
-    st.info("This is an information and research product, not a sportsbook or prediction-market operator. It does not accept deposits, route wagers, or provide bet-slip links. Legal age and operator availability vary by state. In Arkansas, DraftKings and FanDuel sportsbook terms require users to be at least 21 and physically in the state. Do not use an operator account unless you independently meet the current age, location and eligibility rules.")
+    st.info("This is an information and research product, not a sportsbook or prediction-market operator. It does not accept deposits, route wagers, or provide bet-slip links. In Arkansas, DraftKings and FanDuel sportsbook terms require users to be at least 21 and physically in the state. Polymarket US separately states that new users must be 18+ and that it is available across the US except Nevada, with sports trading unavailable in Michigan. That is the venue's own eligibility statement, not a legal opinion or a guarantee that every contract is available to every user. Complete the venue's own KYC and check current local requirements.")
     st.markdown("### Restricted integrations")
-    st.write("- Kalshi: disabled until written third-party market-data and AI use authorization is confirmed, and Arkansas legal status is reviewed.")
+    st.write("- Kalshi: data integration disabled until written third-party market-data and AI use authorization is confirmed, and Arkansas legal status is reviewed.")
+    st.write("- Polymarket US: public endpoints do not require a key, but its app terms prohibit commercial redistribution and AI/ML training without an express license; no data is ingested. [Read its terms](https://polymarket.us/tos).")
     st.write("- TikTok: public content is link-only; automated scraping is not enabled.")
     st.write("- ESPN and other publishers: links only until a commercial feed/API license is confirmed.")
     st.write("- Real-money trading and automatic wagering: not available.")
