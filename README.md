@@ -42,7 +42,7 @@ Never place a Supabase secret/service-role key or provider key in GitHub or in c
 
 ## Automation status
 
-The free beta performs research when a user requests it. It does not run unattended scheduled refreshes yet. A future scheduler can refresh saved topics, but it must use provider quotas, source freshness checks, duplicate detection, and an audit trail. It must not place trades.
+A GitHub Actions worker refreshes public sports-news headline feeds about every 30 minutes and publishes `data/sports_news.json` for the Sports Board. The dashboard displays the latest cached headlines without waiting for a user to trigger a search. GitHub scheduled runs can be delayed, and a failed feed may leave some sports without fresh headlines. This background job does not process private watchlists, generate AI briefs, or place trades. Matchup-specific searches and private research remain user-triggered.
 
 ## Kalshi and real-money restrictions
 
