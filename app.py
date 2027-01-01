@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 import json
 from urllib.parse import urlparse, quote
 import os
@@ -332,8 +332,7 @@ if page == "Sports Board":
     @st.fragment(run_every="60s")
     def render_odds_events(sport_name):
         try:
-            now_iso = datetime.now(timezone.utc).isoformat()
-            cutoff_iso = (datetime.now(timezone.utc).replace(microsecond=0) - __import__("datetime").timedelta(hours=4)).isoformat()
+            cutoff_iso = (datetime.now(timezone.utc) - timedelta(hours=4)).replace(microsecond=0).isoformat()
             event_rows = supabase_client.table("agent_odds_events").select(
                 "event_id,sport_key,sport_title,home_team,away_team,commence_time,last_observed_at,source_url"
             ).gte("commence_time", cutoff_iso).order("commence_time", desc=False).limit(60).execute().data or []
@@ -564,6 +563,7 @@ elif page == "Research Lab":
                 "\n\n### What remains unknown\n- The linked pages have not been fetched or independently verified by this app.\n- Check dates, primary sources, injuries, lineup news and credible counter-evidence.\n- No independent win probability or proven edge has been calculated."
             )
             brief = plain_brief
+            ai_used = False
             if use_ai:
                 ai_cfg = {}
                 try:
@@ -583,6 +583,7 @@ elif page == "Research Lab":
                                 source_urls,
                                 api_key,
                             )
+                            ai_used = True
                         else:
                             st.warning("The shared free AI allowance is used for now. Showing your source-linked note instead.")
                     except Exception as error:
@@ -590,6 +591,7 @@ elif page == "Research Lab":
                 else:
                     st.info("AI is optional and is not configured yet. Showing your structured research note.")
             st.session_state.research_brief = brief
+            st.session_state.research_ai_used = ai_used
             st.session_state.research_source_urls = source_urls
             st.session_state.research_error = ""
 
@@ -600,7 +602,7 @@ elif page == "Research Lab":
         left, middle, right = st.columns(3)
         left.metric("Your notes", "Ready")
         middle.metric("Reference links", len(source_urls))
-        right.metric("Analysis", "AI-assisted" if "ai" in str(st.session_state.get("research_brief")).lower() and "AI is optional" not in str(st.session_state.get("research_brief")) else "Evidence note")
+        right.metric("Analysis", "AI-assisted" if st.session_state.get("research_ai_used", False) else "Evidence note")
         st.markdown("---")
         st.markdown(st.session_state.research_brief)
         st.warning("The app does not open or verify your links. AI can organize your notes, but it is not a calibrated sports prediction model and does not provide a betting instruction.")
@@ -797,7 +799,7 @@ elif page == "Settings":
         st.caption("Collector note: " + str(current_status["odds_error"])[:400])
     st.caption("The worker polls the provider every two hours. The website checks saved data every 60 seconds while the page is open. It is not a second-by-second real-time feed.")
     st.markdown("### AI summaries")
-    st.write("Optional Groq summaries process only notes you author and licensed derived odds context. The AI does not open links, read publisher articles or receive Kalshi data.")
+    st.write("Optional Groq summaries process only notes you write and the source URLs you add as references. The AI does not open links, ingest odds feeds, read publisher articles or receive Kalshi data.")
     st.markdown("[Groq API keys](https://console.groq.com/keys)")
     st.caption("To enable AI summaries, add `[ai]` with `groq_api_key = \"YOUR_KEY\"` to Streamlit Cloud → App → Settings → Secrets. The AI feature remains optional.")
     st.markdown("### Jurisdiction and age")
