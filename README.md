@@ -1,6 +1,6 @@
 # Kalshi AI — Research Desk
 
-A beginner-friendly Streamlit research dashboard with a read-only Kalshi DEMO account connection, market-quality research tools, headline discovery, and local paper-trading records.
+A Streamlit research dashboard with Google OpenID Connect sign-in, account-isolated practice records, market-quality research tools, and headline discovery.
 
 ## Current capabilities
 
@@ -12,8 +12,28 @@ A beginner-friendly Streamlit research dashboard with a read-only Kalshi DEMO ac
 - Includes an AI research and controls roadmap page that clearly identifies current permission and implementation gates; it does not claim an AI model is active.
 - Searches public Google News RSS headline results. This is headline discovery, not full-web research or fact-checking.
 - Records local YES/NO paper positions and simulated P/L.
-- Connects to a Kalshi **DEMO** account using a signed, read-only balance request. The connector is hard-coded to the demo read host.
+- Requires Google sign-in and isolates paper positions by user ID. Per-user Kalshi account connections are not enabled yet.
 - Includes automated tests and a GitHub Actions workflow.
+
+## Public account sign-in
+
+The app requires Google OpenID Connect sign-in and uses the provider-issued `sub` claim as the account boundary for paper-trading records. A user can only read, settle, and export their own practice positions. Existing unscoped records are retained under a legacy owner ID and are not exposed to new accounts.
+
+To enable sign-in in Streamlit Community Cloud, create OAuth 2.0 credentials in Google Cloud Console for a Web application. Add the deployed app URL plus `/oauth2callback` to the authorized redirect URIs. Then add the following to Streamlit Cloud → app → Settings → Secrets, replacing the placeholders:
+
+       [auth]
+       redirect_uri = "https://YOUR-APP.streamlit.app/oauth2callback"
+       cookie_secret = "GENERATE_A_LONG_RANDOM_SECRET"
+
+       [auth.google]
+       client_id = "YOUR_GOOGLE_OAUTH_CLIENT_ID"
+       client_secret = "YOUR_GOOGLE_OAUTH_CLIENT_SECRET"
+       server_metadata_url = "https://accounts.google.com/.well-known/openid-configuration"
+       client_kwargs = { "scope" = "openid email profile" }
+
+Do not commit OAuth secrets to GitHub. The login screen stays closed until the provider credentials are configured. The current deployment must be configured by the site owner before anyone can sign in.
+
+**Important:** account-isolated SQLite storage is an interim foundation, not production-grade multi-instance storage. Before a broad public launch, move user data to a managed database with row-level security, add account deletion/export flows, and implement per-user encrypted exchange credential storage. Individual Kalshi account connections are intentionally disabled in this build; the old site-wide demo key is no longer exposed to signed-in users.
 
 ## Demo account connection
 
@@ -40,7 +60,7 @@ Never paste the private key into chat, commit it to GitHub, or put it in a sourc
 
 Research scores are not calibrated probabilities or recommendations. The contract calculator is a scenario tool, not a signal to buy either side; it uses displayed quotes and excludes fees and slippage. News results are headline discovery, not verified evidence. Simulated P/L excludes fees, slippage, and real-world fill constraints.
 
-Paper positions are stored in a local SQLite file in the app environment. A separate persistent cloud database is not configured; do not assume the local file is a permanent archive.
+Paper positions are stored in an account-scoped local SQLite database as an interim step. A managed cloud database with row-level security is required before scaling across multiple app instances.
 
 ## Run locally
 
