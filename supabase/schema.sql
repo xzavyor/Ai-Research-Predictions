@@ -33,9 +33,149 @@ create policy "Users settle their own practice trades"
     using ((select auth.uid()) = user_id)
     with check ((select auth.uid()) = user_id);
 
-grant select, insert on public.paper_trades to authenticated;
-grant update (status, result) on public.paper_trades to authenticated;
-grant usage, select on sequence public.paper_trades_id_seq to authenticated;
+grant select on public.paper_trades to authenticated;
+revoke insert, update, delete on public.paper_trades from anon, authenticated;
+
+
+-- Enforce practice risk limits inside Postgres, not just in the UI.
+-- The per-user auth row lock serializes concurrent create/settle requests.
+create or replace function public.open_practice_trade(
+    p_ticker text,
+    p_side text,
+    p_price_cents integer,
+    p_contracts integer
+)
+returns bigint
+language plpgsql
+security definer
+set search_path = ''
+as $
+declare
+    requester uuid;
+    current_exposure bigint;
+    realized_pnl bigint;
+    trade_cost bigint;
+    new_trade_id bigint;
+begin
+    requester := auth.uid();
+    if requester is null then
+        raise exception 'Authentication required';
+    end if;
+
+    if p_ticker is null or length(btrim(p_ticker)) = 0 or length(btrim(p_ticker)) > 160 then
+        raise exception 'Enter a valid event or market label';
+    end if;
+    if p_side is null or p_side not in ('YES', 'NO') then
+        raise exception 'Side must be YES or NO';
+    end if;
+    if p_price_cents is null or p_price_cents < 1 or p_price_cents > 99 then
+        raise exception 'Price must be between 1 and 99 cents';
+    end if;
+    if p_contracts is null or p_contracts < 1 or p_contracts > 50 then
+        raise exception 'Maximum 50 practice contracts';
+    end if;
+
+    trade_cost := p_price_cents::bigint * p_contracts::bigint;
+    if trade_cost > 5000 then
+        raise exception 'This position exceeds the $50 practice limit';
+    end if;
+
+    perform 1 from auth.users where id = requester for update;
+    if not found then
+        raise exception 'Authenticated account not found';
+    end if;
+
+    select
+        coalesce(sum(entry_price::bigint * contracts::bigint)
+            filter (where status = 'OPEN'), 0),
+        coalesce(sum(result::bigint)
+            filter (where status = 'SETTLED'), 0)
+    into current_exposure, realized_pnl
+    from public.paper_trades
+    where user_id = requester;
+
+    if current_exposure + trade_cost > 20000 then
+        raise exception 'This position would exceed the $200 total open practice exposure limit';
+    end if;
+    if trade_cost > greatest(0, 100000 + realized_pnl - current_exposure) then
+        raise exception 'Not enough simulated practice balance';
+    end if;
+
+    insert into public.paper_trades
+        (user_id, ticker, side, entry_price, contracts, status, result)
+    values
+        (requester, btrim(p_ticker), p_side, p_price_cents, p_contracts, 'OPEN', 0)
+    returning id into new_trade_id;
+
+    return new_trade_id;
+end;
+$;
+
+revoke all on function public.open_practice_trade(text, text, integer, integer) from public;
+grant execute on function public.open_practice_trade(text, text, integer, integer) to authenticated;
+
+-- Settle atomically on the server and never accept a user_id from the caller.
+create or replace function public.settle_practice_trade(
+    p_trade_id bigint,
+    p_outcome text
+)
+returns integer
+language plpgsql
+security definer
+set search_path = ''
+as $
+declare
+    requester uuid;
+    trade_side text;
+    entry_cents integer;
+    contract_count integer;
+    trade_status text;
+    simulated_profit integer;
+begin
+    requester := auth.uid();
+    if requester is null then
+        raise exception 'Authentication required';
+    end if;
+    if p_outcome is null or p_outcome not in ('YES', 'NO') then
+        raise exception 'Outcome must be YES or NO';
+    end if;
+
+    perform 1 from auth.users where id = requester for update;
+    if not found then
+        raise exception 'Authenticated account not found';
+    end if;
+
+    select side, entry_price, contracts, status
+      into trade_side, entry_cents, contract_count, trade_status
+      from public.paper_trades
+     where id = p_trade_id and user_id = requester
+     for update;
+
+    if not found then
+        raise exception 'Trade not found';
+    end if;
+    if trade_status <> 'OPEN' then
+        raise exception 'Trade is already settled';
+    end if;
+
+    simulated_profit :=
+        (case when trade_side = p_outcome then contract_count * 100 else 0 end)
+        - (contract_count * entry_cents);
+
+    update public.paper_trades
+       set status = 'SETTLED', result = simulated_profit
+     where id = p_trade_id and user_id = requester and status = 'OPEN';
+
+    if not found then
+        raise exception 'Position changed before settlement';
+    end if;
+
+    return simulated_profit;
+end;
+$;
+
+revoke all on function public.settle_practice_trade(bigint, text) from public;
+grant execute on function public.settle_practice_trade(bigint, text) to authenticated;
 
 -- Allow each signed-in user to delete only their own Auth account.
 -- The foreign key above cascades deletion to their saved practice positions.
