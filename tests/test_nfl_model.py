@@ -2,7 +2,7 @@ import math
 import random
 import unittest
 
-from nfl_model import _feature_pair, fit_nfl_model, predict_upcoming_nfl
+from nfl_model import _clean_games, _feature_pair, _walk_forward_features, fit_nfl_model, predict_upcoming_nfl
 
 
 def synthetic_nfl_games():
@@ -80,6 +80,53 @@ class NFLModelTests(unittest.TestCase):
         home_game = _feature_pair(1500, 1500, False)
         self.assertEqual(neutral, (0.0, 0.0))
         self.assertEqual(home_game, (0.0, 1.0))
+
+    def test_same_day_results_do_not_leak_into_other_same_day_pregame_ratings(self):
+        games = [
+            {
+                "game_id": "same-day-a",
+                "season": 2024,
+                "game_type": "REG",
+                "gameday": "2024-09-08",
+                "home_team": "A",
+                "away_team": "B",
+                "home_score": 35,
+                "away_score": 7,
+                "neutral_site": False,
+                "completed": True,
+            },
+            {
+                "game_id": "same-day-b",
+                "season": 2024,
+                "game_type": "REG",
+                "gameday": "2024-09-08",
+                "home_team": "A",
+                "away_team": "C",
+                "home_score": 7,
+                "away_score": 35,
+                "neutral_site": False,
+                "completed": True,
+            },
+            {
+                "game_id": "next-day",
+                "season": 2024,
+                "game_type": "REG",
+                "gameday": "2024-09-09",
+                "home_team": "A",
+                "away_team": "D",
+                "home_score": None,
+                "away_score": None,
+                "neutral_site": False,
+                "completed": False,
+            },
+        ]
+        rows, _ = _walk_forward_features(_clean_games(games))
+        same_day_rows = [row for row in rows if row["gameday"] == "2024-09-08"]
+        self.assertEqual(len(same_day_rows), 2)
+        self.assertEqual(same_day_rows[0]["home_rating"], 1500.0)
+        self.assertEqual(same_day_rows[1]["home_rating"], 1500.0)
+        next_day_row = next(row for row in rows if row["game_id"] == "next-day")
+        self.assertNotEqual(next_day_row["home_rating"], 1500.0)
 
 
 if __name__ == "__main__":
