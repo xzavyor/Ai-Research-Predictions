@@ -305,30 +305,36 @@ if page == "Sports Board":
                 st.rerun()
     selected_sport = st.session_state.get("sport_directory", "College Football")
 
-    status = load_agent_status()
-    updated = status.get("last_odds_refresh_at")
-    is_stale = True
-    if updated:
-        try:
-            age_seconds = (datetime.now(timezone.utc) - datetime.fromisoformat(str(updated).replace("Z", "+00:00"))).total_seconds()
-            is_stale = age_seconds > 3 * 60 * 60
-        except (TypeError, ValueError):
-            is_stale = True
-    s1, s2, s3, s4 = st.columns(4)
-    s1.metric("Agent", str(status.get("odds_status") or "Not configured").replace("_", " ").title())
-    s2.metric("Events tracked", int(status.get("odds_event_count") or 0))
-    s3.metric("Books seen", int(status.get("odds_books_count") or 0))
-    s4.metric("API credits left", status.get("odds_requests_remaining") if status.get("odds_requests_remaining") is not None else "—")
-    if not status.get("last_odds_refresh_at"):
-        st.warning("The background market collector is installed but needs a free The Odds API key before it can start collecting.")
-    elif is_stale:
-        st.warning("The last odds snapshot is older than three hours. Treat the prices as stale until the next successful collector run.")
-    else:
-        st.caption(f"Last background snapshot: {format_time(updated)} · scheduled every two hours on the free 500-credit plan.")
-    if status.get("odds_error"):
-        st.caption("Agent note: " + str(status.get("odds_error"))[:300])
+    @st.fragment(run_every="60s")
+    def render_agent_status():
+        status = load_agent_status()
+        updated = status.get("last_odds_refresh_at")
+        is_stale = True
+        if updated:
+            try:
+                age_seconds = (datetime.now(timezone.utc) - datetime.fromisoformat(str(updated).replace("Z", "+00:00"))).total_seconds()
+                is_stale = age_seconds > 3 * 60 * 60
+            except (TypeError, ValueError):
+                is_stale = True
+        s1, s2, s3, s4 = st.columns(4)
+        s1.metric("Agent", str(status.get("odds_status") or "Not configured").replace("_", " ").title())
+        s2.metric("Events tracked", int(status.get("odds_event_count") or 0))
+        s3.metric("Books seen", int(status.get("odds_books_count") or 0))
+        s4.metric("API credits left", status.get("odds_requests_remaining") if status.get("odds_requests_remaining") is not None else "—")
+        if not status.get("last_odds_refresh_at"):
+            st.warning("The background market collector is installed but needs a The Odds API key before it can start collecting.")
+            with st.expander("Connect the free odds feed"):
+                st.markdown("[Create your free API key](https://the-odds-api.com/)")
+                st.markdown("[Open secure Supabase Edge Function Secrets](https://supabase.com/dashboard/project/iyidgcnoytolzqhtywdl/settings/functions)")
+                st.write("Save the key under the exact name THE_ODDS_API_KEY. Keep it in Supabase only; never paste it into chat or GitHub.")
+        elif is_stale:
+            st.warning("The last odds snapshot is older than three hours. Treat the prices as stale until the next successful collector run.")
+        else:
+            st.caption(f"Last background snapshot: {format_time(updated)} · scheduled every two hours on the free 500-credit plan.")
+        if status.get("odds_error"):
+            st.caption("Agent note: " + str(status.get("odds_error"))[:300])
 
-    sport_filter = sport_keys[selected_sport]
+    render_agent_status()
     @st.fragment(run_every="60s")
     def render_odds_events(sport_name):
         try:
@@ -351,6 +357,7 @@ if page == "Sports Board":
 
         event_ids = [item["event_id"] for item in filtered[:40]]
         latest = {}
+        movement_rows = []
         try:
             consensus_rows = supabase_client.table("agent_odds_consensus_history").select(
                 "event_id,outcome_name,consensus_probability,books_count,best_price_american,best_bookmaker,observed_at"
@@ -359,6 +366,10 @@ if page == "Sports Board":
                 key = (row.get("event_id"), row.get("outcome_name"))
                 if key not in latest:
                     latest[key] = row
+            history_cutoff = (datetime.now(timezone.utc) - timedelta(hours=24)).isoformat()
+            movement_rows = supabase_client.table("agent_odds_consensus_history").select(
+                "event_id,outcome_name,consensus_probability,observed_at"
+            ).in_("event_id", event_ids).gte("observed_at", history_cutoff).order("observed_at", desc=False).limit(2000).execute().data or []
         except Exception:
             st.warning("The consensus history could not be loaded for these events.")
 
@@ -416,6 +427,39 @@ if page == "Sports Board":
     source_cols[1].markdown("[Open ESPN](https://www.espn.com/)")
     source_cols[2].markdown("[Open TikTok](https://www.tiktok.com/)")
     st.markdown("[Data provided by The Odds API](https://the-odds-api.com/)")
+
+    if movement_rows:
+        st.markdown("#### 24-hour market movement")
+        movement_event_options = {
+            f"{item.get('home_team','Home')} vs {item.get('away_team','Away')}": item["event_id"]
+            for item in filtered[:24]
+        }
+        selected_event_label = st.selectbox(
+            "Choose a matchup",
+            list(movement_event_options),
+            key=f"movement_event_{selected_sport}",
+        )
+        chosen_event_id = movement_event_options[selected_event_label]
+        chosen_history = [row for row in movement_rows if row.get("event_id") == chosen_event_id]
+        if chosen_history:
+            chart_df = pd.DataFrame(chosen_history)
+            chart_df["observed_at"] = pd.to_datetime(chart_df["observed_at"], utc=True, errors="coerce")
+            chart_df["consensus_probability"] = pd.to_numeric(chart_df["consensus_probability"], errors="coerce") * 100
+            chart_df = chart_df.dropna(subset=["observed_at", "consensus_probability"])
+            if not chart_df.empty:
+                chart_df = chart_df.pivot_table(
+                    index="observed_at",
+                    columns="outcome_name",
+                    values="consensus_probability",
+                    aggfunc="last",
+                ).sort_index()
+                if len(chart_df) >= 2:
+                    st.line_chart(chart_df, height=220, y_label="No-vig market consensus (%)")
+                    st.caption("Saved snapshots from the last 24 hours. This is market movement, not a model forecast.")
+                else:
+                    st.caption("One snapshot is available so far. A movement chart appears after additional scheduled observations.")
+        else:
+            st.caption("No 24-hour history for this event yet. Movement appears after the next scheduled observations.")
 
 # ------------------------------ overview --------------------------------
 if page == "Overview":
