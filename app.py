@@ -1,6 +1,7 @@
 from datetime import datetime, timezone
 import json
 from urllib.parse import urlparse
+from pathlib import Path
 import os
 import re
 
@@ -309,6 +310,26 @@ if page == "Sports Board":
             if st.button(league, key=f"dir_{league}", use_container_width=True):
                 st.session_state.sport_directory = league
     selected_sport = st.session_state.get("sport_directory", "NFL")
+    cache_path = Path(__file__).parent / "data" / "sports_news.json"
+    try:
+        background_cache = json.loads(cache_path.read_text(encoding="utf-8")) if cache_path.exists() else {}
+    except (OSError, ValueError):
+        background_cache = {}
+    background_items = background_cache.get("feeds", {}).get(selected_sport, [])
+    if background_items:
+        st.markdown("#### Latest automatically refreshed headlines")
+        st.caption(f"Background feed · last successful file update {background_cache.get('updated_at', 'time unavailable')} · scheduled about every 30 minutes")
+        for item in background_items[:4]:
+            title = str(item.get("title") or "Untitled")
+            link = str(item.get("link") or "")
+            source = str(item.get("source_name") or "Unknown source")
+            if link.startswith(("https://", "http://")):
+                st.markdown(f"- [{title}]({link}) · {source}")
+            else:
+                st.markdown(f"- {title} · {source}")
+        st.caption("Headlines are automatically collected, not fact-checked or AI predictions. Open the original sources before relying on them.")
+    else:
+        st.info("The automatic sports feed is waiting for its first scheduled refresh. You can still research a matchup below.")
     st.caption("Browse a league, then enter the matchup or event you want to investigate.")
     with st.container(border=True):
         st.markdown(f"**{selected_sport} · Matchup finder**")
@@ -732,7 +753,7 @@ elif page == "Settings":
     st.markdown("### Research behavior")
     st.write("- Research uses independent news headlines and excerpts.\n- AI summaries are optional and use the configured provider only when available.\n- Evidence coverage describes source diversity and date coverage, not accuracy.\n- No market data is sent to an AI provider.")
     st.markdown("### Automation")
-    st.info("Background autonomous refresh is not active in this free beta. You can run research on demand and save topics to your watchlist. Scheduled jobs require a separately configured scheduler and provider quotas.")
+    st.info("A GitHub Actions worker refreshes public sports-news headline feeds about every 30 minutes and publishes the cache for the Sports Board. Scheduled runs can be delayed by GitHub, and the feed may be incomplete or unavailable. Private watchlists and AI briefs are not automatically processed; no trades are placed.")
     st.markdown("### Trading")
     st.info("Real-money order placement and automated trading are not available. Practice positions are simulations only.")
     st.markdown("### Privacy")
