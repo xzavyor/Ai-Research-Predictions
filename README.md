@@ -40,11 +40,11 @@ Use the Free tier only; do not upgrade to a paid plan. Groq's current published 
 
 ## Safety, permissions, and current limits
 
-**No real-money trading.** This version has no production API host, no production credentials, and no order submission or cancellation method. The demo connector only reads the demo account balance. Demo order-entry will be a separate future step, after authentication and risk controls are verified.
+**No real-money trading.** This public beta has no enabled production market feed, no user Kalshi credentials, and no order submission/cancellation method. No customer funds are held by this application. Any future authorized integration must leave funds in the user's Kalshi account.
 
 **AI/data permission gate.** Kalshi's published Data Terms prohibit using Kalshi Data with AI/ML without prior written authorization. The optional AI assistant only summarizes independently retrieved news headlines and excerpts; never send Kalshi prices, order books, contract text or account data to it. Market-data-based AI remains disabled until Kalshi gives written permission.
 
-Research scores are not calibrated probabilities or recommendations. The contract calculator is a scenario tool, not a signal to buy either side; it uses displayed quotes and excludes fees and slippage. News results are headline discovery, not verified evidence. Simulated P/L excludes fees, slippage, and real-world fill constraints.
+Research summaries are not calibrated probabilities or recommendations. The contract calculator is a scenario tool, not a signal to buy either side; it excludes fees and slippage. News results are headline discovery, not verified evidence. Simulated P/L excludes fees, slippage, and real-world fill constraints.
 
 Paper positions are stored in Supabase Postgres with row-level security. Supabase Free is suitable only for an early beta: projects may pause after seven days of inactivity and do not include automatic database backups.
 
@@ -62,6 +62,10 @@ Requires Python 3.10 or newer.
 
 The optional AI assistant requires a Groq API key. Market feeds and account connections remain disabled pending Kalshi approvals.
 
+## Product architecture
+
+The intended longer-term architecture, data boundaries, launch gates, and user risk controls are documented in `docs/PRODUCT_ARCHITECTURE.md`. These plans do not grant permission to access Kalshi data or execute orders.
+
 ## Tests
 
     python -m compileall -q .
@@ -75,7 +79,7 @@ Deploy this repository with Streamlit Community Cloud and set the main file to `
 
 This application is not currently authorized to offer Kalshi trading to other users. Kalshi's current Build on Kalshi guidance says products through which other people trade must apply through its Independent Software Vendor route, and must not collect users' personal API keys. Displaying Kalshi data to users or building products on that data requires a data license. Kalshi's Data Terms explicitly prohibit using Kalshi Data with AI/ML without prior written authorization. Production market feeds, AI analysis of Kalshi data, and order routing are therefore disabled until the required agreements and approvals are received in writing.
 
-Contact institutional@kalshi.com for the ISV/Technology Service Vendor application and data-license route. Ask them to confirm in writing whether and how an AI system may use market data.
+Contact institutional@kalshi.com for the ISV/Technology Service Vendor application and data-license route. A draft request is available in `docs/KALSHI_PARTNER_REQUEST.md`; review and send it yourself. Ask Kalshi to confirm in writing whether and how an AI system may use market data.
 
 ## Risk controls for any future authorized trading
 
