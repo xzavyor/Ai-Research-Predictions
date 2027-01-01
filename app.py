@@ -293,9 +293,9 @@ def trades_frame(user_id, client=None):
 # that happens, check up to 300 high-activity markets via batch orderbooks.
 # ---------------------------------------------------------------------------
 @st.cache_data(ttl=90, show_spinner="Loading open markets and checking quotes…")
-def load_market_data():
+def load_market_data(no_markets=False):
     if os.environ.get("KALSHI_AI_TEST_MODE") == "1":
-        if os.environ.get("KALSHI_AI_TEST_NO_MARKETS") == "1":
+        if no_markets:
             return {
                 "markets": [],
                 "markets_loaded": 0,
@@ -469,7 +469,7 @@ if os.environ.get("KALSHI_AI_TEST_MODE") != "1":
 
 try:
     if os.environ.get("KALSHI_AI_TEST_MODE") == "1":
-        data = load_market_data()
+        data = load_market_data(no_markets=os.environ.get("KALSHI_AI_TEST_NO_MARKETS") == "1")
     else:
         data = {
             "markets": [],
