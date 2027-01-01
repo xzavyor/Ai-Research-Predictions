@@ -6,7 +6,14 @@ Keep the existing Supabase project and current app. No second project is require
 
 Project ref: `iyidgcnoytolzqhtywdl`.
 
-The app uses Supabase Auth for email/password, confirmation and password reset. Private user tables use Row Level Security. Streamlit Cloud → App → Settings → Secrets should contain the Supabase project URL and publishable key under the `[supabase]` section only. Never put a service-role key in Streamlit or GitHub.
+The app uses Supabase Auth for email/password, confirmation and password reset. Private user tables use Row Level Security. In Streamlit Cloud → App → Settings → Secrets, add the project URL and **publishable** key using this top-level format:
+
+```toml
+SUPABASE_URL = "https://iyidgcnoytolzqhtywdl.supabase.co"
+SUPABASE_KEY = "sb_publishable_your_full_key"
+```
+
+The app also accepts the nested `[supabase]` format with `url` and `publishable_key`. Never put a Supabase secret/service-role key in Streamlit's public app configuration, GitHub or browser code.
 
 ## The Odds API
 
