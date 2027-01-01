@@ -14,12 +14,12 @@ class DashboardSmokeTests(unittest.TestCase):
 
         self.assertEqual(len(app.exception), 0, [item.message for item in app.exception])
         pages = [
-            "📰 News evidence",
-            "🧪 Paper trading",
-            "📈 Performance",
-            "📘 Beginner guide",
-            "🔎 Market scanner",
-            "🔐 Demo account",
+            "News evidence",
+            "Paper trading",
+            "Performance",
+            "Guide",
+            "Market scanner",
+            "Demo account",
         ]
         for page in pages:
             navigation = next(
