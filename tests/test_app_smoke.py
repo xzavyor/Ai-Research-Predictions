@@ -24,7 +24,7 @@ class DashboardSmokeTests(unittest.TestCase):
         for page in pages:
             navigation = next(
                 radio for radio in app.radio
-                if radio.label == "Choose a section"
+                if radio.label == "Go to"
             )
             navigation.set_value(page).run()
             self.assertEqual(
