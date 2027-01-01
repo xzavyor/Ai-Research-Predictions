@@ -1,290 +1,205 @@
-
-import streamlit as st
 import pandas as pd
+import streamlit as st
 
 from kalshi_client import get_open_markets
+from paper_trader import get_trades, open_trade, settle_trade
+from risk_manager import (
+    STARTING_BALANCE_CENTS,
+    calculate_exposure,
+    check_trade,
+    get_available_balance,
+)
 from strategy import analyze_markets
-from paper_trader import open_trade, settle_trade, get_trades
-from risk_manager import check_trade, calculate_exposure, get_available_balance
 
 
-st.set_page_config(
-    page_title="Kalshi AI",
-    page_icon="📊",
-    layout="wide",
-)
-
-st.title("Kalshi AI Research & Trading")
-st.caption("Independent market research and simulated trading")
-
+st.set_page_config(page_title="Kalshi AI Research", page_icon="📊", layout="wide")
+st.title("Kalshi AI — Research & Paper Trading")
+st.caption("Public market data • Transparent research rankings • Simulated positions only")
 st.warning(
-    "Paper trading only. No real-money orders are placed. "
-    "Research scores are not guaranteed predictions."
+    "Paper trading only. This app never places real orders. Research scores are "
+    "market-quality rankings, not predictions, probabilities of winning, or financial advice."
 )
 
 
-@st.cache_data(ttl=60)
+@st.cache_data(ttl=60, show_spinner="Loading public Kalshi markets…")
 def load_markets():
-    return get_open_markets()
+    return get_open_markets(limit=1000, max_pages=10)
 
 
-st.sidebar.title("Navigation")
+def trades_frame():
+    rows = get_trades()
+    columns = ["id", "ticker", "side", "entry_price", "contracts", "status", "result", "created_at"]
+    return pd.DataFrame(rows, columns=columns) if rows else pd.DataFrame(columns=columns)
 
-page = st.sidebar.radio(
-    "Select section",
-    ["Market Scanner", "Paper Trading", "Performance"]
-)
 
+def money(cents):
+    return f"${cents / 100:,.2f}"
+
+
+with st.sidebar:
+    st.title("Navigation")
+    page = st.radio("Go to", ["Market Scanner", "Paper Trading", "Performance", "How it works"])
+    if st.button("Refresh market data", use_container_width=True):
+        load_markets.clear()
+        st.rerun()
+
+try:
+    raw_markets = load_markets()
+    markets = analyze_markets(raw_markets)
+except Exception as error:
+    raw_markets, markets = [], pd.DataFrame()
+    st.error(f"Could not load Kalshi market data: {error}")
+    st.info("Check your connection and try Refresh market data. Existing paper-trade records remain local to the app environment.")
 
 if page == "Market Scanner":
+    st.header("Market scanner")
+    c1, c2, c3 = st.columns(3)
+    c1.metric("Open markets received", f"{len(raw_markets):,}")
+    c2.metric("Markets with usable quotes", f"{len(markets):,}")
+    c3.metric("Research candidates", f"{min(10, len(markets)):,}")
 
-    st.header("Live Kalshi Market Scanner")
-
-    if st.button("Refresh markets"):
-        load_markets.clear()
-
-    try:
-        markets = load_markets()
-        df = analyze_markets(markets)
-
-        st.metric("Markets received", len(markets))
-        st.metric("Markets analyzed", len(df))
-
-        if df.empty:
-            st.info("No markets currently have usable prices.")
-        else:
-            st.subheader("Research rankings")
-
-            st.dataframe(
-                df,
-                use_container_width=True,
-                hide_index=True
+    if markets.empty:
+        st.info("No markets with valid YES bid and ask quotes were returned.")
+    else:
+        search = st.text_input("Search market titles or tickers")
+        filtered = markets
+        if search.strip():
+            mask = (
+                markets["title"].astype(str).str.contains(search, case=False, na=False) |
+                markets["ticker"].astype(str).str.contains(search, case=False, na=False)
             )
+            filtered = markets[mask]
 
-            st.subheader("Market details")
+        st.subheader("Ranked research candidates")
+        st.caption("Higher scores indicate stronger observable activity, depth and quote quality — not a better chance of winning.")
+        shown_columns = [
+            "research_score", "title", "ticker", "midpoint_cents",
+            "spread_cents", "volume_24h", "open_interest", "research_note"
+        ]
+        st.dataframe(
+            filtered[shown_columns],
+            use_container_width=True,
+            hide_index=True,
+            column_config={
+                "research_score": st.column_config.ProgressColumn("Research score", min_value=0, max_value=100, format="%.1f"),
+                "midpoint_cents": st.column_config.NumberColumn("YES midpoint", format="%.1f¢"),
+                "spread_cents": st.column_config.NumberColumn("Spread", format="%.1f¢"),
+                "volume_24h": st.column_config.NumberColumn("24h volume", format="%d"),
+                "open_interest": st.column_config.NumberColumn("Open interest", format="%d"),
+            },
+        )
 
-            ticker = st.selectbox(
-                "Choose a market",
-                df["ticker"].tolist()
-            )
-
-            selected = df[df["ticker"] == ticker].iloc[0]
-
-            st.write(f"**{selected['title']}**")
-
-            col1, col2, col3 = st.columns(3)
-
-            col1.metric(
-                "YES bid",
-                f"{selected['yes_bid_cents']:.0f}¢"
-            )
-
-            col2.metric(
-                "YES ask",
-                f"{selected['yes_ask_cents']:.0f}¢"
-            )
-
-            col3.metric(
-                "Research score",
-                f"{selected['research_score']:.1f}/100"
-            )
-
-            st.caption(
-                "Research score measures market activity and spread "
-                "quality, not the probability of winning."
-            )
-
-    except Exception as error:
-        st.error(f"Market data error: {error}")
-
+        if not filtered.empty:
+            st.subheader("Market detail")
+            ticker = st.selectbox("Choose a market", filtered["ticker"].tolist(), format_func=lambda value: filtered.loc[filtered["ticker"] == value, "title"].iloc[0])
+            selected = filtered.loc[filtered["ticker"] == ticker].iloc[0]
+            a, b, c, d = st.columns(4)
+            a.metric("YES bid", f"{selected['yes_bid_cents']:.0f}¢")
+            b.metric("YES ask", f"{selected['yes_ask_cents']:.0f}¢")
+            c.metric("YES midpoint", f"{selected['midpoint_cents']:.1f}¢")
+            d.metric("Spread", f"{selected['spread_cents']:.1f}¢")
+            st.write(f"**Research note:** {selected['research_note']}")
+            st.write("**Score components**")
+            st.dataframe(pd.DataFrame({
+                "Component": ["Activity (35%)", "Depth (25%)", "Quote quality (25%)", "Price balance (15%)"],
+                "Score": [selected["activity_score"], selected["depth_score"], selected["quote_quality_score"], selected["price_balance_score"]],
+            }), hide_index=True, use_container_width=True)
 
 elif page == "Paper Trading":
+    st.header("Paper trading")
+    st.caption("Positions are simulated and stored in a local SQLite database.")
+    df = trades_frame()
+    exposure = calculate_exposure(df.itertuples(index=False, name=None)) if not df.empty else 0
+    available = get_available_balance(df.itertuples(index=False, name=None)) if not df.empty else STARTING_BALANCE_CENTS
+    a, b, c = st.columns(3)
+    a.metric("Starting paper balance", money(STARTING_BALANCE_CENTS))
+    b.metric("Open exposure", money(exposure))
+    c.metric("Available paper balance", money(available))
+    st.caption("Limits: $50 per trade • $200 total open exposure • 50 contracts maximum.")
 
-    st.header("Simulated Trading")
-
-    st.write(
-        "Practice entering and settling positions without risking "
-        "real money."
-    )
-
-    try:
-        markets = load_markets()
-        df = analyze_markets(markets)
-
-        if df.empty:
-            st.warning("No markets available for trading.")
-        else:
-            ticker = st.selectbox(
-                "Select market",
-                df["ticker"].tolist()
-            )
-
-            selected = df[df["ticker"] == ticker].iloc[0]
-
-            st.write(f"**{selected['title']}**")
-
-            side = st.radio(
-                "Choose position",
-                ["YES", "NO"],
-                horizontal=True
-            )
-
-            if side == "YES":
-                price = int(selected["yes_ask_cents"])
-            else:
-                price = 100 - int(selected["yes_bid_cents"])
-
-            st.metric("Estimated entry price", f"{price}¢")
-
-            contracts = st.number_input(
-                "Number of contracts",
-                min_value=1,
-                max_value=100,
-                value=1,
-                step=1
-            )
-
-            st.write(
-                f"Simulated position cost: "
-                f"${price * contracts / 100:.2f}"
-            )
-
-            current_trades = get_trades()
-            current_exposure = calculate_exposure(current_trades)
-            available_balance = get_available_balance(current_trades)
-
-            risk_col1, risk_col2 = st.columns(2)
-            risk_col1.metric("Open exposure", f"${current_exposure / 100:.2f}")
-            risk_col2.metric("Available paper balance", f"${available_balance / 100:.2f}")
-            st.caption("Risk limits: $50 maximum per trade, $200 maximum total open exposure, and 50 contracts.")
-
-            if st.button("Open paper trade"):
-                allowed, reason = check_trade(
-                    price,
-                    int(contracts),
-                    current_trades
-                )
-
-                if not allowed:
-                    st.error(reason)
-                else:
-                    trade_id = open_trade(
-                        ticker,
-                        side,
-                        price,
-                        int(contracts)
-                    )
-
-                    st.success(
-                        f"Paper trade #{trade_id} opened!"
-                    )
-
-    except Exception as error:
-        st.error(f"Trading error: {error}")
-
-    st.subheader("Open positions")
-
-    trades = get_trades()
-
-    if trades:
-        columns = [
-            "id",
-            "ticker",
-            "side",
-            "entry_price",
-            "contracts",
-            "status",
-            "result",
-            "created_at"
-        ]
-
-        trade_df = pd.DataFrame(trades, columns=columns)
-
-        open_positions = trade_df[
-            trade_df["status"] == "OPEN"
-        ]
-
-        st.dataframe(
-            open_positions,
-            use_container_width=True,
-            hide_index=True
-        )
-
-        if not open_positions.empty:
-
-            trade_id = st.selectbox(
-                "Select position to settle",
-                open_positions["id"].tolist()
-            )
-
-            outcome = st.selectbox(
-                "Actual market outcome",
-                ["YES", "NO"]
-            )
-
-            if st.button("Settle simulated trade"):
-                profit = settle_trade(
-                    int(trade_id),
-                    outcome
-                )
-
-                st.success(
-                    f"Trade settled. Simulated P/L: "
-                    f"${profit / 100:.2f}"
-                )
-
+    if markets.empty:
+        st.info("Market data is unavailable, so a new simulated position cannot be opened.")
     else:
-        st.info("No paper trades yet.")
+        with st.form("open_paper_trade"):
+            ticker = st.selectbox("Market", markets["ticker"].tolist(), format_func=lambda value: markets.loc[markets["ticker"] == value, "title"].iloc[0])
+            side = st.radio("Position", ["YES", "NO"], horizontal=True)
+            selected = markets.loc[markets["ticker"] == ticker].iloc[0]
+            price = int(selected["yes_ask_cents"]) if side == "YES" else 100 - int(selected["yes_bid_cents"])
+            contracts = st.number_input("Contracts", min_value=1, max_value=50, value=1, step=1)
+            st.write(f"Estimated simulated cost: **{money(price * int(contracts))}** at {price}¢ per contract")
+            submitted = st.form_submit_button("Open paper position")
+        if submitted:
+            current = get_trades()
+            allowed, reason = check_trade(price, int(contracts), current)
+            if allowed:
+                trade_id = open_trade(ticker, side, price, int(contracts))
+                st.success(f"Paper position #{trade_id} opened.")
+                st.rerun()
+            else:
+                st.error(reason)
 
+    st.subheader("Positions")
+    df = trades_frame()
+    if df.empty:
+        st.info("No simulated positions yet.")
+    else:
+        st.dataframe(df, use_container_width=True, hide_index=True)
+        open_positions = df[df["status"] == "OPEN"]
+        if not open_positions.empty:
+            with st.form("settle_paper_trade"):
+                trade_id = st.selectbox("Position to settle", open_positions["id"].tolist())
+                outcome = st.selectbox("Confirmed market outcome", ["YES", "NO"])
+                settle = st.form_submit_button("Settle paper position")
+            if settle:
+                try:
+                    profit = settle_trade(int(trade_id), outcome)
+                    st.success(f"Settled. Simulated P/L: {money(profit)}")
+                    st.rerun()
+                except ValueError as error:
+                    st.error(str(error))
 
 elif page == "Performance":
-
-    st.header("Trading Performance")
-
-    trades = get_trades()
-
-    if not trades:
-        st.info("Performance statistics will appear after trading.")
+    st.header("Paper-trading performance")
+    df = trades_frame()
+    settled = df[df["status"] == "SETTLED"].copy()
+    opened = df[df["status"] == "OPEN"]
+    total = len(settled)
+    wins = int((settled["result"] > 0).sum()) if total else 0
+    losses = int((settled["result"] < 0).sum()) if total else 0
+    net = float(settled["result"].sum()) if total else 0.0
+    win_rate = wins / total * 100 if total else 0.0
+    a, b, c, d, e = st.columns(5)
+    a.metric("Settled", total)
+    b.metric("Open", len(opened))
+    c.metric("Wins", wins)
+    d.metric("Losses", losses)
+    e.metric("Win rate", f"{win_rate:.1f}%")
+    st.metric("Net simulated P/L", money(net))
+    if total:
+        chart = settled.sort_values("created_at").copy()
+        chart["Cumulative simulated P/L ($)"] = chart["result"].cumsum() / 100
+        st.subheader("Cumulative simulated P/L")
+        st.line_chart(chart.set_index("created_at")["Cumulative simulated P/L ($)"])
+        st.subheader("Settled positions")
+        st.dataframe(settled, use_container_width=True, hide_index=True)
     else:
-        columns = [
-            "id",
-            "ticker",
-            "side",
-            "entry_price",
-            "contracts",
-            "status",
-            "result",
-            "created_at"
-        ]
+        st.info("Settle simulated positions to build a performance history. Past results do not predict future outcomes.")
 
-        df = pd.DataFrame(trades, columns=columns)
+else:
+    st.header("How the research engine works")
+    st.markdown("""
+    **Data source:** public Kalshi market data, fetched read-only.
 
-        settled = df[df["status"] == "SETTLED"]
+    **Research score:** a 0–100 relative ranking built from:
+    - **Activity (35%)** — reported 24-hour and lifetime volume.
+    - **Depth (25%)** — reported open interest and liquidity.
+    - **Quote quality (25%)** — tighter YES bid/ask spreads score better.
+    - **Price balance (15%)** — avoids automatically favoring quotes near 0¢ or 100¢.
 
-        total = len(settled)
-        wins = len(settled[settled["result"] > 0])
-        losses = len(settled[settled["result"] < 0])
-
-        profit = settled["result"].sum() / 100
-
-        win_rate = (wins / total * 100) if total else 0
-
-        col1, col2, col3, col4 = st.columns(4)
-
-        col1.metric("Settled trades", total)
-        col2.metric("Wins", wins)
-        col3.metric("Losses", losses)
-        col4.metric("Win rate", f"{win_rate:.1f}%")
-
-        st.metric(
-            "Simulated net profit",
-            f"${profit:.2f}"
-        )
-
-        st.subheader("Trade history")
-
-        st.dataframe(
-            df,
-            use_container_width=True,
-            hide_index=True
-        )
+    **Important limitations**
+    - The score is a market-quality heuristic, not an outcome forecast or calibrated probability.
+    - It does not independently verify news, resolve ambiguous event wording, or know future outcomes.
+    - Market data can be delayed, incomplete or unavailable; always inspect the official market rules.
+    - Paper-trade results are simulations and do not establish a profitable strategy.
+    - No private credentials, signing keys or real-money trading endpoints are used.
+    """)
