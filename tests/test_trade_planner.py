@@ -17,6 +17,11 @@ class TradePlannerTests(unittest.TestCase):
         self.assertEqual(result["cost_cents"], 120)
         self.assertEqual(result["max_profit_cents"], 80)
 
+    def test_rounds_fractional_cent_quotes_to_whole_cent_entry(self):
+        result = contract_scenario("YES", 40.2, 42.4, 3)
+        self.assertEqual(result["entry_price_cents"], 42)
+        self.assertEqual(result["cost_cents"], 126)
+
     def test_rejects_invalid_side_quotes_and_contracts(self):
         for args in [("MAYBE", 40, 42, 1), ("YES", 0, 42, 1), ("YES", 40, 42, 0), ("YES", 40, 42, 1.5)]:
             with self.subTest(args=args), self.assertRaises(ValueError):
