@@ -270,8 +270,10 @@ with st.sidebar:
     st.markdown("<div style='display:flex;gap:.65rem;align-items:center'><div style='width:38px;height:38px;border-radius:12px;background:linear-gradient(135deg,#6e8fff,#58d9bd);display:grid;place-items:center;color:#071321;font-weight:900;font-size:1.25rem'>✦</div><div><b style='font-size:1rem'>AI RESEARCH</b><div class='mini'>PREDICTIONS</div></div></div>", unsafe_allow_html=True)
     st.divider()
     pages = ["Overview", "Discover", "Research Lab", "My Watchlist", "Practice Portfolio", "Research History", "Settings"]
-    target = st.session_state.pop("nav_target", "Overview")
-    page = st.radio("WORKSPACE", pages, index=pages.index(target) if target in pages else 0, label_visibility="visible")
+    target = st.session_state.pop("nav_target", None)
+    if target in pages:
+        st.session_state["workspace_page"] = target
+    page = st.radio("WORKSPACE", pages, index=0, key="workspace_page", label_visibility="visible")
     st.divider()
     st.markdown("<span class='pill'>FREE BETA</span>", unsafe_allow_html=True)
     st.caption("Independent news research")
