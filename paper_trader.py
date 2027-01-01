@@ -58,6 +58,28 @@ def _validate_position(ticker, side, price_cents, contracts):
 
 
 
+def _rpc_error_message(error):
+    """Map known database validation errors to safe, readable UI messages."""
+    message = str(getattr(error, "message", "") or error)
+    known = (
+        "Authentication required",
+        "This position exceeds the $50 practice limit",
+        "This position would exceed the $200 total open practice exposure limit",
+        "Not enough simulated practice balance",
+        "Maximum 50 practice contracts",
+        "Price must be between 1 and 99 cents",
+        "Side must be YES or NO",
+        "Trade not found",
+        "Trade is already settled",
+        "Outcome must be YES or NO",
+        "Enter a valid event or market label",
+    )
+    for item in known:
+        if item.lower() in message.lower():
+            return item
+    return "The practice action could not be completed. Refresh the page and try again."
+
+
 def _rpc_scalar(value):
     """Normalize scalar PostgREST RPC results across supported response shapes."""
     if isinstance(value, list):
@@ -96,16 +118,21 @@ def open_trade(ticker, side, price_cents, contracts=1, user_id="local", client=N
     if not allowed:
         raise ValueError(reason)
     if client is not None:
-        response = client.rpc("open_practice_trade", {
-            "p_ticker": str(ticker).strip(),
-            "p_side": side,
-            "p_price_cents": price_cents,
-            "p_contracts": contracts,
-        }).execute()
-        trade_id = _rpc_scalar(response.data)
-        if trade_id is None:
-            raise RuntimeError("The database did not confirm the practice position.")
-        return int(trade_id)
+        try:
+            response = client.rpc("open_practice_trade", {
+                "p_ticker": str(ticker).strip(),
+                "p_side": side,
+                "p_price_cents": price_cents,
+                "p_contracts": contracts,
+            }).execute()
+            trade_id = _rpc_scalar(response.data)
+            if trade_id is None:
+                raise ValueError("The database did not confirm the practice position.")
+            return int(trade_id)
+        except ValueError:
+            raise
+        except Exception as error:
+            raise ValueError(_rpc_error_message(error)) from error
     with connect() as db:
         cursor = db.execute("""
             INSERT INTO trades
@@ -122,14 +149,19 @@ def settle_trade(trade_id, outcome, user_id="local", client=None):
     if outcome not in ("YES", "NO"):
         raise ValueError("Outcome must be YES or NO")
     if client is not None:
-        response = client.rpc("settle_practice_trade", {
-            "p_trade_id": int(trade_id),
-            "p_outcome": outcome,
-        }).execute()
-        result = _rpc_scalar(response.data)
-        if result is None:
-            raise ValueError("Trade not found or could not be settled.")
-        return int(result)
+        try:
+            response = client.rpc("settle_practice_trade", {
+                "p_trade_id": int(trade_id),
+                "p_outcome": outcome,
+            }).execute()
+            result = _rpc_scalar(response.data)
+            if result is None:
+                raise ValueError("Trade not found or could not be settled.")
+            return int(result)
+        except ValueError:
+            raise
+        except Exception as error:
+            raise ValueError(_rpc_error_message(error)) from error
     with connect() as db:
         trade = db.execute("""
             SELECT side, entry_price, contracts, status
