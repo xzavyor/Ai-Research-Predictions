@@ -448,8 +448,12 @@ with st.sidebar:
         help="Kalshi market access is awaiting written approval. News research and simulated practice are available.",
     )
     st.divider()
-    refresh_clicked = st.button("Refresh market data", use_container_width=True)
-    st.caption("Live Kalshi market refresh is disabled while approval is pending.")
+    if os.environ.get("KALSHI_AI_TEST_MODE") == "1":
+        refresh_clicked = st.button("Refresh market data", use_container_width=True)
+    else:
+        refresh_clicked = False
+        st.button("Kalshi market access pending", disabled=True, use_container_width=True)
+    st.caption("Live Kalshi market data is hidden pending written approval.")
     st.caption(f"Signed in as {user_email}")
     if st.button("Sign out"):
         try:
@@ -528,9 +532,16 @@ else:
 # ---------------------------------------------------------------------------
 if page == "3. Demo account":
     st.markdown('<div class="section-kicker">ACCOUNT / DEMO ENVIRONMENT</div>', unsafe_allow_html=True)
-    st.header("Personal exchange connection")
-    st.info("Individual Kalshi account connections are not enabled yet. The previous site-wide demo credential is intentionally hidden so one user can never see another account's balance. A secure per-user credential vault is a separate build step.")
-    st.caption("No shared exchange credentials are displayed or used for signed-in public accounts.")
+    st.header("Kalshi connection status")
+    st.info(
+        "Kalshi account connections are not enabled in this beta. This product will use "
+        "Kalshi's approved ISV connection route after written authorization; it will not "
+        "collect your Kalshi password or personal API key."
+    )
+    st.caption(
+        "This app does not hold customer money. If a future approved integration is enabled, "
+        "funds remain in your Kalshi account and withdrawals are handled directly by Kalshi."
+    )
 
 
 # ---------------------------------------------------------------------------
