@@ -4,16 +4,13 @@ A Streamlit research dashboard with Supabase Auth, row-level-secured practice re
 
 ## Current capabilities
 
-- Includes a test-mode market fixture; production Kalshi market feeds are gated pending written permission.
-- Retrieves two-sided quote information from market listings and uses a bounded batch order-book fallback when quotes are missing.
-- Retains descriptive market-ranking code for future authorized use; no live Kalshi market rankings are shown to public users until approved.
-- Retains market-detail and price-history components for future use after the applicable Kalshi data approval.
-- Includes a plain-language YES/NO contract calculator showing estimated entry cost, payout, maximum profit, maximum loss and break-even price, with a two-outcome chart.
-- Includes an AI research and controls roadmap page that clearly identifies current permission and implementation gates; it does not claim an AI model is active.
-- Searches external news headlines independently of Kalshi market data. This is headline discovery, not full-web research or fact-checking.
-- Records simulated YES/NO practice positions and simulated P/L in each user's isolated database rows.
-- Uses Supabase Auth for accounts and Supabase Postgres with RLS for private practice positions. Includes email confirmation, password reset, data export, and account deletion.
-- Includes automated tests and a GitHub Actions workflow.
+- Supabase Auth provides email/password registration, email confirmation, sign-in, password reset, and self-service account deletion.
+- Supabase Postgres stores practice positions; row-level security isolates each user's records.
+- Users can export their practice history as CSV and manually enter simulated positions while live Kalshi feeds are gated.
+- External Google News RSS headline discovery is available.
+- Optional AI research summarizes independent news headlines and excerpts with source-index citations. It does not receive Kalshi market data.
+- Existing live-market scanner, quote ranking, contract calculator, and Kalshi data functions remain in the codebase but are not exposed to public users until Kalshi approvals are obtained.
+- No real-money orders are placed. No autonomous live trading is enabled.
 
 ## Accounts and persistent practice records
 
@@ -28,32 +25,28 @@ Create a free Supabase project, run `supabase/schema.sql` in its SQL Editor, the
 
 Supabase currently lists a Free plan with 50,000 monthly active users and 500 MB of database storage. Free projects can pause after one week of inactivity and the Free plan has no automatic backups. The default email sender is limited to 2 emails per hour; public sign-up and password reset at scale require configured SMTP. This is an early beta tier, not a reliable always-on production setup. Check the current limits before launch.
 
-## Demo account connection
+## Kalshi demo/live connections
 
-1. Create or sign in to a separate demo account at https://demo.kalshi.co.
-2. In the demo account, open Account & security and create a demo API key with account-read permission.
-3. In Streamlit Community Cloud, open this app's Settings → Secrets.
-4. Add the following TOML, replacing the placeholders with the **demo** key ID and private key:
+No user Kalshi API keys are collected or stored. Demo account connections and real-money trading are not available in this public multi-user version. If other people will trade through the product, Kalshi's current guidance requires the ISV/technology-vendor route rather than collecting individual users' API keys. See the approval gate below.
 
-       [kalshi_demo]
-       key_id = "YOUR_DEMO_KEY_ID"
-       private_key = """-----BEGIN PRIVATE KEY-----
-       YOUR_DEMO_PRIVATE_KEY
-       -----END PRIVATE KEY-----"""
+## Optional AI research setup
 
-5. Save the secrets, allow the app to restart, open the **Demo account** page, and select **Test demo account connection**.
+The AI research desk uses Groq's OpenAI-compatible API to summarize only external Google News RSS titles and excerpts. The default model is `openai/gpt-oss-20b`. In Streamlit Cloud Secrets, optionally add:
 
-Never paste the private key into chat, commit it to GitHub, or put it in a source file. Demo credentials are separate from production credentials.
+       [ai]
+       groq_api_key = "YOUR_GROQ_FREE_TIER_API_KEY"
+
+Use the Free tier only; do not upgrade to a paid plan. Groq's current published Free-plan rate table lists 100 requests/day and 8,000 tokens/minute for this model. The app applies a shared cap of 80 requests/day, plus per-user limits of 5 per day and 1 per minute. Provider limits can change, so check the account's live limits page. If no key is configured, the AI research feature stays unavailable; market scanning and practice mode remain separate.
 
 ## Safety, permissions, and current limits
 
 **No real-money trading.** This version has no production API host, no production credentials, and no order submission or cancellation method. The demo connector only reads the demo account balance. Demo order-entry will be a separate future step, after authentication and risk controls are verified.
 
-**AI/data permission gate.** Kalshi's published Data Terms of Use currently prohibit using Kalshi Data in connection with AI or machine-learning tools without prior written authorization. This project therefore does not send Kalshi market or account data to an AI model. Before adding an AI that reasons over Kalshi prices, order books, rules, or account data, obtain written clarification/permission from Kalshi and review the applicable Developer Agreement. The current score is a deterministic heuristic, not an AI prediction model.
+**AI/data permission gate.** Kalshi's published Data Terms prohibit using Kalshi Data with AI/ML without prior written authorization. The optional AI assistant only summarizes independently retrieved news headlines and excerpts; never send Kalshi prices, order books, contract text or account data to it. Market-data-based AI remains disabled until Kalshi gives written permission.
 
 Research scores are not calibrated probabilities or recommendations. The contract calculator is a scenario tool, not a signal to buy either side; it uses displayed quotes and excludes fees and slippage. News results are headline discovery, not verified evidence. Simulated P/L excludes fees, slippage, and real-world fill constraints.
 
-Paper positions are stored in an account-scoped local SQLite database as an interim step. A managed cloud database with row-level security is required before scaling across multiple app instances.
+Paper positions are stored in Supabase Postgres with row-level security. Supabase Free is suitable only for an early beta: projects may pause after seven days of inactivity and do not include automatic database backups.
 
 ## Run locally
 
@@ -67,7 +60,7 @@ Requires Python 3.10 or newer.
     pip install -r requirements.txt
     streamlit run app.py
 
-The public market scanner and headline search do not require an API key. The demo account page requires demo credentials in Streamlit secrets.
+The optional AI assistant requires a Groq API key. Market feeds and account connections remain disabled pending Kalshi approvals.
 
 ## Tests
 
