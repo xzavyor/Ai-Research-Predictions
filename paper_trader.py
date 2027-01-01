@@ -1,4 +1,8 @@
-"""SQLite-backed simulated positions. No exchange order functions exist here."""
+"""Paper-trade ledger with Supabase Postgres for signed-in users.
+
+SQLite is retained for automated tests and local development only. Hosted app
+calls pass the authenticated Supabase client; Postgres RLS enforces ownership.
+"""
 import sqlite3
 from datetime import datetime, timezone
 
@@ -6,6 +10,7 @@ from risk_manager import check_trade
 
 DB_NAME = "paper_trades.db"
 MAX_CONTRACTS = 50
+COLUMNS = ("id", "ticker", "side", "entry_price", "contracts", "status", "result", "created_at")
 
 
 def connect():
@@ -35,7 +40,7 @@ def initialize_database():
         db.execute("CREATE INDEX IF NOT EXISTS idx_trades_user_id ON trades(user_id)")
 
 
-def open_trade(ticker, side, price_cents, contracts=1, user_id="local"):
+def _validate_position(ticker, side, price_cents, contracts):
     if not ticker or not str(ticker).strip():
         raise ValueError("Market ticker is required")
     if side not in ("YES", "NO"):
@@ -49,66 +54,102 @@ def open_trade(ticker, side, price_cents, contracts=1, user_id="local"):
         raise ValueError("Price must be a whole-cent value from 1 to 99")
     if numeric_contracts != contracts or not 1 <= numeric_contracts <= MAX_CONTRACTS:
         raise ValueError(f"Contracts must be a whole number from 1 to {MAX_CONTRACTS}")
+    return int(numeric_price), numeric_contracts
 
-    price_cents = int(numeric_price)
-    contracts = numeric_contracts
 
+def get_trades(user_id="local", client=None):
+    if client is not None:
+        response = (
+            client.table("paper_trades")
+            .select("id,ticker,side,entry_price,contracts,status,result,created_at")
+            .eq("user_id", str(user_id))
+            .order("id", desc=True)
+            .execute()
+        )
+        return [tuple(row.get(column) for column in COLUMNS) for row in (response.data or [])]
     with connect() as db:
-        existing_trades = db.execute("SELECT id, ticker, side, entry_price, contracts, status, result, created_at FROM trades WHERE user_id = ?", (user_id,)).fetchall()
-        allowed, reason = check_trade(price_cents, contracts, existing_trades)
-        if not allowed:
-            raise ValueError(reason)
+        return db.execute(
+            """SELECT id, ticker, side, entry_price, contracts, status, result, created_at
+               FROM trades WHERE user_id = ? ORDER BY id DESC""",
+            (user_id,),
+        ).fetchall()
 
+
+def open_trade(ticker, side, price_cents, contracts=1, user_id="local", client=None):
+    price_cents, contracts = _validate_position(ticker, side, price_cents, contracts)
+    existing = get_trades(user_id, client=client)
+    allowed, reason = check_trade(price_cents, contracts, existing)
+    if not allowed:
+        raise ValueError(reason)
+    if client is not None:
+        response = client.table("paper_trades").insert({
+            "user_id": str(user_id), "ticker": str(ticker).strip(), "side": side,
+            "entry_price": price_cents, "contracts": contracts,
+            "status": "OPEN", "result": 0,
+        }).execute()
+        if not response.data:
+            raise RuntimeError("The database did not confirm the practice position.")
+        return response.data[0]["id"]
+    with connect() as db:
         cursor = db.execute("""
             INSERT INTO trades
             (ticker, side, entry_price, contracts, created_at, user_id)
             VALUES (?, ?, ?, ?, ?, ?)
         """, (
-            str(ticker).strip(),
-            side,
-            int(price_cents),
-            contracts,
-            datetime.now(timezone.utc).isoformat(),
-            user_id,
+            str(ticker).strip(), side, price_cents, contracts,
+            datetime.now(timezone.utc).isoformat(), user_id,
         ))
         return cursor.lastrowid
 
 
-def settle_trade(trade_id, outcome, user_id="local"):
+def settle_trade(trade_id, outcome, user_id="local", client=None):
     if outcome not in ("YES", "NO"):
         raise ValueError("Outcome must be YES or NO")
-
+    if client is not None:
+        response = (
+            client.table("paper_trades")
+            .select("side,entry_price,contracts,status")
+            .eq("id", trade_id)
+            .eq("user_id", str(user_id))
+            .limit(1)
+            .execute()
+        )
+        rows = response.data or []
+        if not rows:
+            raise ValueError("Trade not found")
+        row = rows[0]
+        if row["status"] != "OPEN":
+            raise ValueError("Trade is already settled")
+        profit = (row["contracts"] * 100 if row["side"] == outcome else 0) - (
+            row["contracts"] * row["entry_price"]
+        )
+        updated = (
+            client.table("paper_trades")
+            .update({"status": "SETTLED", "result": profit})
+            .eq("id", trade_id)
+            .eq("user_id", str(user_id))
+            .eq("status", "OPEN")
+            .execute()
+        )
+        if not updated.data:
+            raise ValueError("Position changed before settlement. Refresh and try again.")
+        return profit
     with connect() as db:
         trade = db.execute("""
             SELECT side, entry_price, contracts, status
-            FROM trades
-            WHERE id = ? AND user_id = ?
+            FROM trades WHERE id = ? AND user_id = ?
         """, (trade_id, user_id)).fetchone()
-
         if not trade:
             raise ValueError("Trade not found")
-
         side, price, contracts, status = trade
         if status != "OPEN":
             raise ValueError("Trade is already settled")
-
-        won = side == outcome
-        payout = contracts * 100 if won else 0
-        profit = payout - contracts * price
-
+        profit = (contracts * 100 if side == outcome else 0) - contracts * price
         db.execute("""
-            UPDATE trades
-            SET status = 'SETTLED', result = ?
-            WHERE id = ? AND user_id = ?
+            UPDATE trades SET status = 'SETTLED', result = ?
+            WHERE id = ? AND user_id = ? AND status = 'OPEN'
         """, (profit, trade_id, user_id))
         return profit
-
-
-def get_trades(user_id="local"):
-    with connect() as db:
-        return db.execute("""
-            SELECT id, ticker, side, entry_price, contracts, status, result, created_at FROM trades WHERE user_id = ? ORDER BY id DESC
-        """, (user_id,)).fetchall()
 
 
 initialize_database()
