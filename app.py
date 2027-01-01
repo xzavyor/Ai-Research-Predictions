@@ -384,21 +384,28 @@ render_hero()
 
 # Third-party display of Kalshi data and AI processing of Kalshi data require
 # written data-license/AI authorization. Keep production market data off until approved.
-if os.environ.get("KALSHI_AI_TEST_MODE") == "1":
-    data = load_market_data()
-else:
-    data = {
-        "markets": [],
-        "markets_loaded": 0,
-        "orderbooks_checked": 0,
-        "markets_with_quotes": 0,
-        "list_quote_markets": 0,
-        "orderbook_error": "",
-        "refreshed_at": "",
-    }
-raw_markets = data["markets"]
-markets = analyze_markets(raw_markets)
-load_error = ""
+if os.environ.get("KALSHI_AI_TEST_MODE") != "1":
+    st.warning(
+        "Live Kalshi market data, AI analysis of Kalshi data, and live trade routing "
+        "are disabled pending the required written Kalshi approvals."
+    )
+
+try:
+    if os.environ.get("KALSHI_AI_TEST_MODE") == "1":
+        data = load_market_data()
+    else:
+        data = {
+            "markets": [],
+            "markets_loaded": 0,
+            "orderbooks_checked": 0,
+            "markets_with_quotes": 0,
+            "list_quote_markets": 0,
+            "orderbook_error": "",
+            "refreshed_at": "",
+        }
+    raw_markets = data["markets"]
+    markets = analyze_markets(raw_markets)
+    load_error = ""
 except Exception as error:
     data = {
         "markets_loaded": 0,
@@ -925,7 +932,7 @@ elif page == "4. Results":
     st.header("4. Results")
     st.write("This page summarizes only the positions recorded in the paper-trading simulator.")
 
-    df = trades_frame(user_id)
+    df = trades_frame(user_id, client=supabase_client)
     if df.empty:
         st.info("There is no practice history to summarize yet. Open a simulated position first.")
     else:
