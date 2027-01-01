@@ -4,7 +4,7 @@ import base64
 import json
 
 
-DEFAULT_APP_URL = "https://kalshi-ai-dashboard-mnrvatzzoikgdgktpvbgsl.streamlit.app"
+DEFAULT_APP_URL = ""
 
 
 def _first_nonempty(*values):
