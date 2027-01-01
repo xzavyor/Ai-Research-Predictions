@@ -17,6 +17,12 @@ class TradePlannerTests(unittest.TestCase):
         self.assertEqual(result["cost_cents"], 120)
         self.assertEqual(result["max_profit_cents"], 80)
 
+    def test_custom_limit_price_controls_cost_and_return(self):
+        result = contract_scenario("YES", 40, 42, 3, limit_price_cents=35)
+        self.assertEqual(result["entry_price_cents"], 35)
+        self.assertEqual(result["cost_cents"], 105)
+        self.assertEqual(result["max_profit_cents"], 195)
+
     def test_rounds_fractional_cent_quotes_to_whole_cent_entry(self):
         result = contract_scenario("YES", 40.2, 42.4, 3)
         self.assertEqual(result["entry_price_cents"], 42)
