@@ -289,6 +289,16 @@ def trades_frame(user_id, client=None):
 @st.cache_data(ttl=90, show_spinner="Loading open markets and checking quotes…")
 def load_market_data():
     if os.environ.get("KALSHI_AI_TEST_MODE") == "1":
+        if os.environ.get("KALSHI_AI_TEST_NO_MARKETS") == "1":
+            return {
+                "markets": [],
+                "markets_loaded": 0,
+                "orderbooks_checked": 0,
+                "markets_with_quotes": 0,
+                "list_quote_markets": 0,
+                "orderbook_error": "",
+                "refreshed_at": datetime.now(timezone.utc).isoformat(),
+            }
         sample = [{
             "ticker": "TEST-CI-MARKET",
             "title": "Test market for dashboard rendering",
