@@ -62,6 +62,10 @@ Requires Python 3.10 or newer.
 
 The optional AI assistant requires a Groq API key. Market feeds and account connections remain disabled pending Kalshi approvals.
 
+## Policies to complete before public launch
+
+Draft templates are in `docs/PRIVACY_POLICY_TEMPLATE.md` and `docs/TERMS_OF_USE_TEMPLATE.md`. They contain placeholders and are not ready to publish. Complete the operator identity and support details and have qualified counsel review them before accepting public users.
+
 ## Product architecture
 
 The intended longer-term architecture, data boundaries, launch gates, and user risk controls are documented in `docs/PRODUCT_ARCHITECTURE.md`. These plans do not grant permission to access Kalshi data or execute orders.
