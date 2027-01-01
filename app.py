@@ -1050,8 +1050,40 @@ elif page == "4. Results":
 
 # ---------------------------------------------------------------------------
 # Beginner guide
-# ---------------------------------------------------------------------------
-else:
+# ---------------------------------------------------------------------------elif page == "8. Account":
+    st.markdown('<div class="section-kicker">ACCOUNT / PRIVACY</div>', unsafe_allow_html=True)
+    st.header("Your account")
+    st.write("Signed in as **" + user_email + "**")
+    account_trades = trades_frame(user_id, client=supabase_client)
+    st.metric("Practice positions saved", len(account_trades))
+    st.download_button(
+        "Export my practice history (CSV)",
+        data=account_trades.to_csv(index=False).encode("utf-8"),
+        file_name="kalshi_ai_practice_history.csv",
+        mime="text/csv",
+        use_container_width=True,
+    )
+    st.subheader("Delete your account")
+    st.warning("Deleting your account permanently removes your sign-in and, through the database foreign key, your saved practice positions. This cannot be undone.")
+    confirmed = st.checkbox("I understand that my account and practice history will be permanently deleted.")
+    typed_confirmation = st.text_input('Type DELETE to confirm')
+    if st.button(
+        "Permanently delete account",
+        type="secondary",
+        disabled=not (confirmed and typed_confirmation == "DELETE"),
+    ):
+        try:
+            response = supabase_client.rpc("delete_my_account").execute()
+            st.session_state.account_user = None
+            st.session_state.pop("supabase_access_token", None)
+            st.session_state.pop("supabase_refresh_token", None)
+            st.success("Your account deletion request was completed.")
+            st.rerun()
+        except Exception:
+            st.error("Account deletion could not be completed. Please contact support.")
+
+
+elif page == "7. How to use":
     st.markdown('<div class="section-kicker">REFERENCE / GETTING STARTED</div>', unsafe_allow_html=True)
     st.header("Beginner guide")
     st.write("You do not need to know trading terminology to explore this dashboard.")
@@ -1118,36 +1150,3 @@ else:
         "Data is retrieved from Kalshi's public read-only market-data API. "
         "Review official market rules and independent sources before drawing conclusions."
     )
-
-
-elif page == "8. Account":
-    st.markdown('<div class="section-kicker">ACCOUNT / PRIVACY</div>', unsafe_allow_html=True)
-    st.header("Your account")
-    st.write("Signed in as **" + user_email + "**")
-    account_trades = trades_frame(user_id, client=supabase_client)
-    st.metric("Practice positions saved", len(account_trades))
-    st.download_button(
-        "Export my practice history (CSV)",
-        data=account_trades.to_csv(index=False).encode("utf-8"),
-        file_name="kalshi_ai_practice_history.csv",
-        mime="text/csv",
-        use_container_width=True,
-    )
-    st.subheader("Delete your account")
-    st.warning("Deleting your account permanently removes your sign-in and, through the database foreign key, your saved practice positions. This cannot be undone.")
-    confirmed = st.checkbox("I understand that my account and practice history will be permanently deleted.")
-    typed_confirmation = st.text_input('Type DELETE to confirm')
-    if st.button(
-        "Permanently delete account",
-        type="secondary",
-        disabled=not (confirmed and typed_confirmation == "DELETE"),
-    ):
-        try:
-            response = supabase_client.rpc("delete_my_account").execute()
-            st.session_state.account_user = None
-            st.session_state.pop("supabase_access_token", None)
-            st.session_state.pop("supabase_refresh_token", None)
-            st.success("Your account deletion request was completed.")
-            st.rerun()
-        except Exception:
-            st.error("Account deletion could not be completed. Please contact support.")
