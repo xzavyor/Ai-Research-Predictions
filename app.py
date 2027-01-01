@@ -397,6 +397,44 @@ if page == "Sports Board":
                 else:
                     st.info("Event found, but no valid two-sided moneyline quotes were supplied in the last snapshot.")
                 st.caption(f"Snapshot observed: {format_time(event.get('last_observed_at'))} · Source: The Odds API")
+        if movement_rows:
+            st.markdown("#### 24-hour market movement")
+            movement_event_options = {
+                f"{item.get('home_team','Home')} vs {item.get('away_team','Away')}": item["event_id"]
+                for item in filtered[:24]
+            }
+            if movement_event_options:
+                selected_event_label = st.selectbox(
+                    "Choose a matchup",
+                    list(movement_event_options),
+                    key=f"movement_event_{sport_name}",
+                )
+                chosen_event_id = movement_event_options[selected_event_label]
+                chosen_history = [row for row in movement_rows if row.get("event_id") == chosen_event_id]
+                if chosen_history:
+                    chart_df = pd.DataFrame(chosen_history)
+                    chart_df["observed_at"] = pd.to_datetime(chart_df["observed_at"], utc=True, errors="coerce")
+                    chart_df["consensus_probability"] = pd.to_numeric(chart_df["consensus_probability"], errors="coerce") * 100
+                    chart_df = chart_df.dropna(subset=["observed_at", "consensus_probability"])
+                    if not chart_df.empty:
+                        chart_df = chart_df.pivot_table(
+                            index="observed_at",
+                            columns="outcome_name",
+                            values="consensus_probability",
+                            aggfunc="last",
+                        ).sort_index()
+                        if len(chart_df) >= 2:
+                            st.line_chart(chart_df, height=220, y_label="No-vig market consensus (%)")
+                            st.caption("Saved snapshots from the last 24 hours. This is market movement, not a model forecast.")
+                        else:
+                            st.caption("One snapshot is available so far. A movement chart appears after additional scheduled observations.")
+                else:
+                    st.caption("No 24-hour history for this event yet. Movement appears after the next scheduled observations.")
+            else:
+                st.caption("No current events are available for a movement chart.")
+        elif filtered:
+            st.caption("Market-movement history will appear after the next successful scheduled snapshots.")
+
     render_odds_events(selected_sport)
 
     st.markdown("---")
@@ -428,38 +466,6 @@ if page == "Sports Board":
     source_cols[2].markdown("[Open TikTok](https://www.tiktok.com/)")
     st.markdown("[Data provided by The Odds API](https://the-odds-api.com/)")
 
-    if movement_rows:
-        st.markdown("#### 24-hour market movement")
-        movement_event_options = {
-            f"{item.get('home_team','Home')} vs {item.get('away_team','Away')}": item["event_id"]
-            for item in filtered[:24]
-        }
-        selected_event_label = st.selectbox(
-            "Choose a matchup",
-            list(movement_event_options),
-            key=f"movement_event_{selected_sport}",
-        )
-        chosen_event_id = movement_event_options[selected_event_label]
-        chosen_history = [row for row in movement_rows if row.get("event_id") == chosen_event_id]
-        if chosen_history:
-            chart_df = pd.DataFrame(chosen_history)
-            chart_df["observed_at"] = pd.to_datetime(chart_df["observed_at"], utc=True, errors="coerce")
-            chart_df["consensus_probability"] = pd.to_numeric(chart_df["consensus_probability"], errors="coerce") * 100
-            chart_df = chart_df.dropna(subset=["observed_at", "consensus_probability"])
-            if not chart_df.empty:
-                chart_df = chart_df.pivot_table(
-                    index="observed_at",
-                    columns="outcome_name",
-                    values="consensus_probability",
-                    aggfunc="last",
-                ).sort_index()
-                if len(chart_df) >= 2:
-                    st.line_chart(chart_df, height=220, y_label="No-vig market consensus (%)")
-                    st.caption("Saved snapshots from the last 24 hours. This is market movement, not a model forecast.")
-                else:
-                    st.caption("One snapshot is available so far. A movement chart appears after additional scheduled observations.")
-        else:
-            st.caption("No 24-hour history for this event yet. Movement appears after the next scheduled observations.")
 
 # ------------------------------ overview --------------------------------
 if page == "Overview":
