@@ -59,6 +59,24 @@ else:
     if "account_user" not in st.session_state:
         st.session_state.account_user = None
 
+    # Complete Supabase PKCE links for sign-up confirmation and password recovery.
+    auth_code = st.query_params.get("code")
+    if auth_code:
+        try:
+            auth_result = supabase_client.auth.exchange_code_for_session({"auth_code": auth_code})
+            if auth_result.session and auth_result.user:
+                st.session_state.account_user = {
+                    "user_id": str(auth_result.user.id), "email": auth_result.user.email
+                }
+                st.session_state.supabase_access_token = auth_result.session.access_token
+                st.session_state.supabase_refresh_token = auth_result.session.refresh_token
+                if st.session_state.pop("password_reset_pending", False) or st.query_params.get("type") == "recovery":
+                    st.session_state.password_reset_mode = True
+            st.query_params.clear()
+        except Exception:
+            st.query_params.clear()
+            st.error("That email link is invalid or expired. Request a new link and try again.")
+
     # Rehydrate the session from this browser's Streamlit session state.
     if st.session_state.account_user and st.session_state.get("supabase_access_token"):
         try:
@@ -103,6 +121,23 @@ else:
                     st.error("Sign-in needs a verified account. Check your email confirmation.")
                 except Exception:
                     st.error("Sign-in failed. Check your email and password.")
+
+            with st.form("supabase_password_reset_request"):
+                reset_email = st.text_input("Email for password reset")
+                reset_submitted = st.form_submit_button("Send password reset link")
+            if reset_submitted:
+                try:
+                    app_url = supabase_config.get(
+                        "app_url",
+                        "https://kalshi-ai-dashboard-mnrvatzzoikgdgktpvbgsl.streamlit.app",
+                    )
+                    supabase_client.auth.reset_password_for_email(
+                        reset_email.strip(), {"redirect_to": app_url}
+                    )
+                    st.session_state.password_reset_pending = True
+                    st.success("If an account exists for that address, a password reset link has been sent.")
+                except Exception:
+                    st.success("If an account exists for that address, a password reset link has been sent.")
         with create_tab:
             with st.form("supabase_create_account"):
                 new_email = st.text_input("Email address", key="register_email")
@@ -119,7 +154,11 @@ else:
                 else:
                     try:
                         result = supabase_client.auth.sign_up(
-                            {"email": new_email.strip(), "password": new_password}
+                            {"email": new_email.strip(), "password": new_password,
+                             "options": {"email_redirect_to": supabase_config.get(
+                                 "app_url",
+                                 "https://kalshi-ai-dashboard-mnrvatzzoikgdgktpvbgsl.streamlit.app",
+                             )}}
                         )
                         if result.session and result.user:
                             st.session_state.account_user = {
@@ -132,6 +171,27 @@ else:
                     except Exception:
                         st.error("Account creation failed. Check the email address.")
         st.caption("Practice only. Live trading is not enabled.")
+        st.stop()
+
+    if st.session_state.get("password_reset_mode"):
+        st.title("Choose a new password")
+        with st.form("supabase_password_reset_complete"):
+            new_password = st.text_input("New password (12+ characters)", type="password")
+            confirm_password = st.text_input("Confirm new password", type="password")
+            complete_reset = st.form_submit_button("Update password", type="primary")
+        if complete_reset:
+            if len(new_password) < 12:
+                st.error("Use a password with at least 12 characters.")
+            elif new_password != confirm_password:
+                st.error("The passwords do not match.")
+            else:
+                try:
+                    supabase_client.auth.update_user({"password": new_password})
+                    st.session_state.password_reset_mode = False
+                    st.success("Password updated. You can now use your new password.")
+                    st.rerun()
+                except Exception:
+                    st.error("Password update failed. Request a fresh reset link and try again.")
         st.stop()
 
     user_id = st.session_state.account_user["user_id"]
@@ -362,6 +422,7 @@ with st.sidebar:
             "5. News & context",
             "6. AI research & controls",
             "7. How to use",
+            "8. Account",
         ],
         help="Start with Find markets. Practice trades are simulated and do not use real money.",
     )
@@ -1057,3 +1118,36 @@ else:
         "Data is retrieved from Kalshi's public read-only market-data API. "
         "Review official market rules and independent sources before drawing conclusions."
     )
+
+
+elif page == "8. Account":
+    st.markdown('<div class="section-kicker">ACCOUNT / PRIVACY</div>', unsafe_allow_html=True)
+    st.header("Your account")
+    st.write("Signed in as **" + user_email + "**")
+    account_trades = trades_frame(user_id, client=supabase_client)
+    st.metric("Practice positions saved", len(account_trades))
+    st.download_button(
+        "Export my practice history (CSV)",
+        data=account_trades.to_csv(index=False).encode("utf-8"),
+        file_name="kalshi_ai_practice_history.csv",
+        mime="text/csv",
+        use_container_width=True,
+    )
+    st.subheader("Delete your account")
+    st.warning("Deleting your account permanently removes your sign-in and, through the database foreign key, your saved practice positions. This cannot be undone.")
+    confirmed = st.checkbox("I understand that my account and practice history will be permanently deleted.")
+    typed_confirmation = st.text_input('Type DELETE to confirm')
+    if st.button(
+        "Permanently delete account",
+        type="secondary",
+        disabled=not (confirmed and typed_confirmation == "DELETE"),
+    ):
+        try:
+            response = supabase_client.rpc("delete_my_account").execute()
+            st.session_state.account_user = None
+            st.session_state.pop("supabase_access_token", None)
+            st.session_state.pop("supabase_refresh_token", None)
+            st.success("Your account deletion request was completed.")
+            st.rerun()
+        except Exception:
+            st.error("Account deletion could not be completed. Please contact support.")
