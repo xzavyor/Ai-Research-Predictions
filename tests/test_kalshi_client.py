@@ -31,5 +31,32 @@ class MarketHistoryTests(unittest.TestCase):
             )
 
 
+
+class OrderbookQuoteTests(unittest.TestCase):
+    @patch("kalshi_client._get_json")
+    def test_derives_yes_ask_from_best_no_bid(self, get_json):
+        get_json.return_value = {
+            "orderbooks": [
+                {"orderbook_fp": {
+                    "yes_dollars": [["0.3000", "10.00"], ["0.4200", "5.00"]],
+                    "no_dollars": [["0.5000", "8.00"], ["0.5500", "4.00"]],
+                }}
+            ]
+        }
+        result = kalshi_client.add_orderbook_quotes([{"ticker": "TEST"}])
+        self.assertEqual(result[0]["yes_bid_dollars"], "0.4200")
+        self.assertEqual(result[0]["yes_ask_dollars"], "0.4500")
+        self.assertIn("/markets/orderbooks", get_json.call_args.args[0])
+
+    @patch("kalshi_client._get_json")
+    def test_leaves_quotes_missing_when_orderbook_side_is_empty(self, get_json):
+        get_json.return_value = {
+            "orderbooks": [{"orderbook_fp": {"yes_dollars": [], "no_dollars": []}}]
+        }
+        result = kalshi_client.add_orderbook_quotes([{"ticker": "EMPTY"}])
+        self.assertNotIn("yes_bid_dollars", result[0])
+        self.assertNotIn("yes_ask_dollars", result[0])
+
+
 if __name__ == "__main__":
     unittest.main()
