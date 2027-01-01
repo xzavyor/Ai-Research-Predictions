@@ -532,8 +532,9 @@ if page == "1. Find markets":
             max_contracts_by_cost = max(1, min(MAX_CONTRACTS, MAX_TRADE_CENTS // max(entry_price, 1)))
             planner_columns = st.columns([1, 2])
             planner_columns[0].metric("Current estimated buy price", f"{entry_price}¢ per contract")
-            contracts = planner_columns[1].number_input("Number of contracts", min_value=1, max_value=max_contracts_by_cost, value=1, step=1, key=f"planner_contracts_{ticker}_{side_choice}")
-            scenario = contract_scenario(side_choice, selected["yes_bid_cents"], selected["yes_ask_cents"], int(contracts))
+            limit_price = st.number_input("Your planned limit price (¢ per contract)", min_value=1, max_value=99, value=entry_price, step=1, key=f"planner_price_{ticker}_{side_choice}", help="Set the maximum price you would be willing to pay. A lower limit may not fill.")
+            contracts = st.number_input("Number of contracts", min_value=1, max_value=max_contracts_by_cost, value=1, step=1, key=f"planner_contracts_{ticker}_{side_choice}")
+            scenario = contract_scenario(side_choice, selected["yes_bid_cents"], selected["yes_ask_cents"], int(contracts), limit_price_cents=int(limit_price))
             entry_cost = scenario["cost_cents"]
             winning_payout = scenario["winning_payout_cents"]
             max_profit = scenario["max_profit_cents"]
@@ -546,8 +547,8 @@ if page == "1. Find markets":
             result_columns[3].metric("Return if correct", f"{potential_return:.1f}%")
             result_columns[4].metric("Maximum loss", money(entry_cost))
             st.bar_chart(scenario_df.set_index("Outcome"))
-            st.markdown(f"**Break-even price:** {entry_price}% before fees. The event would need to occur at least this often just to break even at this price, before fees and execution costs.")
-            st.info(f"At {entry_price}¢, {int(contracts)} contract(s) cost {money(entry_cost)}. If the selected side wins, the payout is {money(winning_payout)} and the estimated profit is {money(max_profit)}. If it loses, the estimated loss is {money(entry_cost)}. Actual fills, fees and slippage can change these numbers.")
+            st.markdown(f"**Break-even price:** {int(limit_price)}% before fees. The event would need to occur at least this often just to break even at this price, before fees and execution costs.")
+            st.info(f"At your {int(limit_price)}¢ limit, {int(contracts)} contract(s) cost {money(entry_cost)}. If the selected side wins, the payout is {money(winning_payout)} and the estimated profit is {money(max_profit)}. If it loses, the estimated loss is {money(entry_cost)}. Actual fills, fees and slippage can change these numbers.")
             st.caption("The research score is not a recommendation to buy YES or NO. Compare the official rules, current quotes, source quality and your own view before deciding.")
 
             detail_tabs = st.tabs(["Overview", "Score breakdown", "Price history"])
