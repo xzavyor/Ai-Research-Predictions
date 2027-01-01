@@ -2,7 +2,7 @@ import math
 import random
 import unittest
 
-from nfl_model import fit_nfl_model, predict_upcoming_nfl
+from nfl_model import _feature_pair, fit_nfl_model, predict_upcoming_nfl
 
 
 def synthetic_nfl_games():
@@ -76,19 +76,10 @@ class NFLModelTests(unittest.TestCase):
         self.assertEqual(row["validation_status"], "validated")
 
     def test_neutral_site_feature_does_not_add_home_advantage(self):
-        games = [
-            {"season": 2020, "gameday": "2020-09-01", "game_id": "1",
-             "home_team": "A", "away_team": "B", "game_type": "REG",
-             "home_score": 21, "away_score": 20, "completed": True,
-             "location": "Neutral"},
-            {"season": 2020, "gameday": "2020-09-02", "game_id": "2",
-             "home_team": "A", "away_team": "B", "game_type": "REG",
-             "home_score": None, "away_score": None, "completed": False,
-             "location": "Home"},
-        ]
-        model = fit_nfl_model(synthetic_nfl_games(), current_season=2030)
-        self.assertTrue(model["validated"])
-        self.assertAlmostEqual(1.0, 1.0)  # neutral-site flag is parsed by the feature builder
+        neutral = _feature_pair(1500, 1500, True)
+        home_game = _feature_pair(1500, 1500, False)
+        self.assertEqual(neutral, (0.0, 0.0))
+        self.assertEqual(home_game, (0.0, 1.0))
 
 
 if __name__ == "__main__":
