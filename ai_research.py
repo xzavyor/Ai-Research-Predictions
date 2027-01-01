@@ -20,7 +20,7 @@ def summarize_external_news(topic, articles, api_key, model=DEFAULT_MODEL):
     # Exclude content that explicitly appears to contain Kalshi platform data.
     safe_articles = []
     restricted_pattern = re.compile(
-        r"\\b(order\\s*book|yes bid|no bid|yes ask|no ask|market ticker|contract rules)\\b|\\bKX[A-Z0-9_-]{4,}\\b",
+        r"\b(order\s*book|yes bid|no bid|yes ask|no ask|market ticker|contract rules)\b|\bKX[A-Z0-9_-]{4,}\b",
         re.IGNORECASE,
     )
     for article in articles:
@@ -68,8 +68,7 @@ def summarize_external_news(topic, articles, api_key, model=DEFAULT_MODEL):
             {
                 "role": "user",
                 "content": (
-                    "Research topic: " + topic[:180] +
-                    "\nIndependent news evidence (JSON): " +
+                    "Independent news evidence (JSON): " +
                     __import__("json").dumps(evidence, ensure_ascii=False)
                 ),
             },
