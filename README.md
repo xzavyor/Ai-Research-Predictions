@@ -1,26 +1,44 @@
 # Kalshi AI — Research Desk
 
-A beginner-friendly market research dashboard built with Streamlit. It reads public Kalshi market data, ranks markets by observable quote and activity quality, discovers recent news headlines, and lets people record simulated positions.
+A beginner-friendly Streamlit research dashboard with a read-only Kalshi DEMO account connection, market-quality research tools, headline discovery, and local paper-trading records.
 
-## What it does
+## Current capabilities
 
 - Loads open public markets using bounded cursor pagination.
 - Retrieves two-sided quote information from market listings and uses a bounded batch order-book fallback when quotes are missing.
-- Ranks markets using activity, depth, spread quality, and price balance.
+- Ranks markets using activity, depth, spread quality, and price balance. These are descriptive market-quality rankings, not forecasts.
 - Shows market details, rule text when returned by the API, and recent hourly price history.
-- Searches public Google News RSS headline results for an event or topic. This is headline discovery, not full-web research, AI fact-checking, or proof that a claim is true.
-- Records YES/NO practice positions in local SQLite, applies conservative paper limits, tracks simulated P/L, and provides CSV backups.
+- Searches public Google News RSS headline results. This is headline discovery, not full-web research or fact-checking.
+- Records local YES/NO paper positions and simulated P/L.
+- Connects to a Kalshi **DEMO** account using a signed, read-only balance request. The connector is hard-coded to the demo read host.
 - Includes automated tests and a GitHub Actions workflow.
 
-## Safety and limitations
+## Demo account connection
 
-**Paper trading only.** The app has no Kalshi trading credentials, no order-entry endpoint, and no capability to place real orders. The paper-trading screen records hypothetical positions locally.
+1. Create or sign in to a separate demo account at https://demo.kalshi.co.
+2. In the demo account, open Account & security and create a demo API key with account-read permission.
+3. In Streamlit Community Cloud, open this app's Settings → Secrets.
+4. Add the following TOML, replacing the placeholders with the **demo** key ID and private key:
 
-The research score is a transparent market-quality heuristic. It is not a forecast, a calibrated probability, or a recommendation to buy a contract. The news page retrieves headline metadata and links; it does not read every article, verify claims, measure source credibility, or generate AI conclusions. Simulated P/L excludes fees, slippage, and actual order-fill constraints.
+       [kalshi_demo]
+       key_id = "YOUR_DEMO_KEY_ID"
+       private_key = """-----BEGIN PRIVATE KEY-----
+       YOUR_DEMO_PRIVATE_KEY
+       -----END PRIVATE KEY-----"""
 
-Market-list quotes can be incomplete. When needed, the app checks up to 300 high-activity markets through the public batch order-book endpoint; rankings therefore include only markets for which both sides of the YES quote could be validated.
+5. Save the secrets, allow the app to restart, open the **Demo account** page, and select **Test demo account connection**.
 
-Paper positions are stored in a local SQLite file in the app environment. A separate persistent cloud database is not configured. Download the CSV backup regularly; do not assume the app's local file is a permanent archive.
+Never paste the private key into chat, commit it to GitHub, or put it in a source file. Demo credentials are separate from production credentials.
+
+## Safety, permissions, and current limits
+
+**No real-money trading.** This version has no production API host, no production credentials, and no order submission or cancellation method. The demo connector only reads the demo account balance. Demo order-entry will be a separate future step, after authentication and risk controls are verified.
+
+**AI/data permission gate.** Kalshi's published Data Terms of Use currently prohibit using Kalshi Data in connection with AI or machine-learning tools without prior written authorization. This project therefore does not send Kalshi market or account data to an AI model. Before adding an AI that reasons over Kalshi prices, order books, rules, or account data, obtain written clarification/permission from Kalshi and review the applicable Developer Agreement. The current score is a deterministic heuristic, not an AI prediction model.
+
+Research scores are not calibrated probabilities or recommendations. News results are headline discovery, not verified evidence. Simulated P/L excludes fees, slippage, and real-world fill constraints.
+
+Paper positions are stored in a local SQLite file in the app environment. A separate persistent cloud database is not configured; do not assume the local file is a permanent archive.
 
 ## Run locally
 
@@ -30,11 +48,11 @@ Requires Python 3.10 or newer.
     # macOS/Linux:
     source .venv/bin/activate
     # Windows PowerShell:
-    # .venv\Scripts\Activate.ps1
+    # .venv\\Scripts\\Activate.ps1
     pip install -r requirements.txt
     streamlit run app.py
 
-No API key is needed for the public read-only market-data endpoints or public RSS headline search.
+The public market scanner and headline search do not require an API key. The demo account page requires demo credentials in Streamlit secrets.
 
 ## Tests
 
@@ -43,4 +61,4 @@ No API key is needed for the public read-only market-data endpoints or public RS
 
 ## Deploy
 
-Deploy this repository with Streamlit Community Cloud and set the main file to app.py. The theme is configured in .streamlit/config.toml. No secrets are required for the current features.
+Deploy this repository with Streamlit Community Cloud and set the main file to `app.py`. Add demo credentials only through the app's Secrets settings, never through repository files.
