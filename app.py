@@ -247,19 +247,19 @@ def render_hero():
     st.markdown(
         """
         <div class="hero-panel">
-          <div class="hero-kicker">Public market data · Research workspace</div>
+          <div class="hero-kicker">Independent research · Private practice workspace</div>
           <div class="hero-title">Kalshi AI Research Desk</div>
           <p class="hero-subtitle">
-            Explore market activity, connect a demo account, and practice safely.
+            Research outside sources, track simulated positions, and understand risk.
+            Kalshi data and live execution are gated pending written approval.
           </p>
         </div>
         """,
         unsafe_allow_html=True,
     )
-    st.warning(
-        "DEMO FOUNDATION — The account connector is read-only and only targets Kalshi DEMO. "
-        "No order submission or production connection is implemented. Research scores are "
-        "not forecasts, probabilities of winning, or financial advice."
+    st.info(
+        "EARLY ACCESS — This build supports private accounts, independent-source AI research, "
+        "and simulated practice only. It does not place real-money orders or promise profits."
     )
 
 
@@ -440,11 +440,11 @@ with st.sidebar:
             "7. How to use",
             "8. Account",
         ],
-        help="Start with Find markets. Practice trades are simulated and do not use real money.",
+        help="Kalshi market access is awaiting written approval. News research and simulated practice are available.",
     )
     st.divider()
     refresh_clicked = st.button("Refresh market data", use_container_width=True)
-    st.caption("Market listings are cached for 90 seconds.")
+    st.caption("Live Kalshi market refresh is disabled while approval is pending.")
     st.caption(f"Signed in as {user_email}")
     if st.button("Sign out"):
         st.session_state.account_user = None
@@ -531,8 +531,8 @@ if page == "1. Find markets":
     st.markdown('<div class="section-kicker">MARKETS / DISCOVERY</div>', unsafe_allow_html=True)
     st.header("1. Find markets")
     st.write(
-        "Start here to see which open markets currently have both a YES bid and "
-        "a YES ask. A market without both quotes is left out of the ranking."
+        "This area will display eligible Kalshi markets after the required ISV and data "
+        "permissions are approved. Live market data is intentionally unavailable in this beta."
     )
 
     metric_columns = st.columns(4)
@@ -551,11 +551,17 @@ if page == "1. Find markets":
             st.code(data["orderbook_error"])
 
     if markets.empty:
-        st.info(
-            "The market list loaded, but no valid two-sided YES quotes were found "
-            "in the checked sample. This is a data-coverage issue, not evidence "
-            "that Kalshi has no open markets."
-        )
+        if os.environ.get("KALSHI_AI_TEST_MODE") != "1":
+            st.info(
+                "Kalshi market data is gated pending the required written agreements. "
+                "Use News & context for independent reporting or Practice trades for manual simulations."
+            )
+        else:
+            st.info(
+                "The market list loaded, but no valid two-sided YES quotes were found "
+                "in the checked sample. This is a data-coverage issue, not evidence "
+                "that Kalshi has no open markets."
+            )
         st.markdown(
             "**What was checked**\n"
             f"- Open market listings loaded: {data['markets_loaded']:,}\n"
@@ -1263,13 +1269,13 @@ elif page == "7. How to use":
     st.markdown(
         """
         - **No real trading:** the app has no trading key, no order-entry function and no connection to a personal Kalshi account.
-        - **No prediction engine yet:** the current score is a market-quality heuristic. The AI research and controls page describes planned capabilities; no AI model or autonomous trading is active.
-        - **Quotes can be incomplete:** markets without valid two-sided quotes are omitted from rankings. Additional order-book checks are bounded to a sample of high-activity listings.
+        - **AI limits:** the optional AI assistant summarizes independent news only. It does not evaluate Kalshi data, provide betting picks, or place trades.
+        - **Market access:** live Kalshi data is disabled pending written data-license and ISV approvals.
         - **Fees are not modeled:** simulated outcomes do not include exchange fees, slippage or whether an actual order would have filled.
-        - **Storage:** paper positions are kept in a local SQLite file. Download the CSV backup regularly; an external persistent database is not configured.
+        - **Storage:** paper positions are stored in Supabase Postgres with row-level security. Supabase Free may pause inactive projects and does not include automatic backups.
         """
     )
     st.caption(
-        "Data is retrieved from Kalshi's public read-only market-data API. "
-        "Review official market rules and independent sources before drawing conclusions."
+        "Review original independent sources and keep uncertainty visible. "
+        "No current Kalshi prices or contract data are being served in this beta."
     )
