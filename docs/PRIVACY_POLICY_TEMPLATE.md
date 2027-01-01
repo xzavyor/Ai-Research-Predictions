@@ -1,4 +1,4 @@
-# Privacy Policy Template — Kalshi AI Research Desk
+# Privacy Policy Template — AI Research Predictions Research Desk
 
 **Draft only. Do not publish without completing placeholders and obtaining legal review.**
 
