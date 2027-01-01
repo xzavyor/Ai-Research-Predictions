@@ -20,7 +20,7 @@ The app does not request Kalshi passwords, MFA codes, session cookies, personal 
 
 ## AI research
 
-When the user runs the optional AI research feature, the app sends the topic and selected independent-news headlines/excerpts to Groq for summarization. Do not enter Kalshi contract text, prices, order books, account data, or other Kalshi Data into the AI feature. The app does not intentionally send Kalshi data to the AI provider. Review Groq's current privacy, retention, and data-processing terms before activating the feature for the public.
+When the user runs the optional AI research feature, the search topic is used only to retrieve external news. Groq receives only the selected, filtered independent-news headlines and excerpts, not the raw search topic. Do not enter Kalshi contract text, prices, order books, account data, or other Kalshi Data into the AI feature. The app does not intentionally send Kalshi data to the AI provider. Review Groq's current privacy, retention, and data-processing terms before activating the feature for the public.
 
 ## Purposes
 
