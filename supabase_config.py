@@ -4,8 +4,6 @@ import base64
 import json
 
 
-DEFAULT_APP_URL = ""
-
 
 def _first_nonempty(*values):
     for value in values:
