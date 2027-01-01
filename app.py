@@ -22,7 +22,6 @@ from risk_manager import (
 from strategy import analyze_markets
 from trade_planner import contract_scenario
 from research import search_news
-from kalshi_demo_client import get_demo_balance
 
 
 # ---------------------------------------------------------------------------
@@ -831,7 +830,7 @@ elif page == "4. Results":
     st.header("4. Results")
     st.write("This page summarizes only the positions recorded in the paper-trading simulator.")
 
-    df = trades_frame()
+    df = trades_frame(user_id)
     if df.empty:
         st.info("There is no practice history to summarize yet. Open a simulated position first.")
     else:
