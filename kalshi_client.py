@@ -127,11 +127,22 @@ def add_orderbook_quotes(markets, batch_size=100):
             if not (0 < yes_bid <= 99 and 1 <= yes_ask < 100 and yes_ask >= yes_bid):
                 continue
 
-            # Preserve valid market-list quotes; only use the book as a fallback.
+            # Preserve only valid market-list quotes. Empty "0.0000" values
+            # are common placeholders and must not block the order-book fallback.
             existing_bid = market.get("yes_bid_dollars")
             existing_ask = market.get("yes_ask_dollars")
-            has_dollar_quotes = existing_bid not in (None, "") and existing_ask not in (None, "")
-            if not has_dollar_quotes:
+            try:
+                existing_bid_cents = float(existing_bid) * 100
+                existing_ask_cents = float(existing_ask) * 100
+                existing_is_valid = (
+                    0 < existing_bid_cents <= 99
+                    and 1 <= existing_ask_cents < 100
+                    and existing_ask_cents >= existing_bid_cents
+                )
+            except (TypeError, ValueError):
+                existing_is_valid = False
+
+            if not existing_is_valid:
                 market["yes_bid_dollars"] = f"{yes_bid / 100:.4f}"
                 market["yes_ask_dollars"] = f"{yes_ask / 100:.4f}"
 
