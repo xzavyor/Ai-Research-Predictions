@@ -20,6 +20,7 @@ from risk_manager import (
     get_available_balance,
 )
 from strategy import analyze_markets
+from trade_planner import contract_scenario
 from research import search_news
 from kalshi_demo_client import get_demo_balance
 
@@ -520,9 +521,10 @@ if page == "1. Find markets":
             planner_columns = st.columns([1, 2])
             planner_columns[0].metric("Current estimated buy price", f"{entry_price}¢ per contract")
             contracts = planner_columns[1].number_input("Number of contracts", min_value=1, max_value=max_contracts_by_cost, value=1, step=1, key=f"planner_contracts_{ticker}_{side_choice}")
-            entry_cost = entry_price * int(contracts)
-            winning_payout = 100 * int(contracts)
-            max_profit = winning_payout - entry_cost
+            scenario = contract_scenario(side_choice, selected["yes_bid_cents"], selected["yes_ask_cents"], int(contracts))
+            entry_cost = scenario["cost_cents"]
+            winning_payout = scenario["winning_payout_cents"]
+            max_profit = scenario["max_profit_cents"]
             scenario_df = pd.DataFrame({"Outcome": [f"{side_choice} wins", f"{side_choice} loses"], "Simulated P/L ($)": [max_profit / 100, -entry_cost / 100]})
             result_columns = st.columns(4)
             result_columns[0].metric("Estimated cost", money(entry_cost))
