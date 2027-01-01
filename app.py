@@ -466,171 +466,200 @@ if page == "Overview":
 
 # ------------------------------- discover --------------------------------
 elif page == "Discover":
-    st.markdown("<div class='kicker'>01 / EXPLORE</div>", unsafe_allow_html=True)
-    st.title("Discover what's happening")
-    st.write("Search a topic and get a clean reading list from current news coverage.")
-    with st.form("discover_form"):
-        topic = st.text_input("Topic or event", value=st.session_state.get("discover_topic", ""), placeholder="Example: Federal Reserve interest rates")
-        count = st.slider("How many headlines?", 5, 20, 12)
-        go = st.form_submit_button("Find reporting", type="primary")
-    if go:
-        if not topic.strip():
-            st.warning("Enter a topic first.")
-        else:
-            with st.spinner("Finding recent headlines…"):
-                try:
-                    st.session_state.discover_articles = search_news(topic.strip(), limit=count)
-                    st.session_state.discover_topic = topic.strip()
-                    st.session_state.discover_error = ""
-                except Exception as error:
-                    st.session_state.discover_error = type(error).__name__
-                    st.session_state.discover_articles = []
-    if st.session_state.get("discover_error"):
-        st.error("The news search is temporarily unavailable. Try again in a moment.")
-    articles = st.session_state.get("discover_articles", [])
-    if articles:
-        domains = {article_domain(a) for a in articles if article_domain(a)}
-        grade, note = evidence_grade(articles)
-        x,y,z = st.columns(3)
-        x.metric("Headlines found", str(len(articles)))
-        y.metric("Publisher domains", str(len(domains)))
-        z.metric("Coverage", grade)
-        st.caption(note)
-        for i,a in enumerate(articles,1):
-            with st.container(border=True):
-                st.markdown(f"**{i:02d} · {a.get('title','Untitled')}**")
-                st.caption(f"{a.get('source_name','Unknown publisher')} · {a.get('published_at') or 'Date not supplied'}")
-                if a.get("summary"):
-                    st.write(a["summary"])
-                st.markdown(f"[Read original report]({a.get('link','#')})")
-        if st.button("Investigate this topic in Research Lab", type="primary"):
-            st.session_state.research_question = st.session_state.discover_topic
-            st.session_state.research_articles = articles
-            st.session_state.run_research_now = True
+    st.markdown("<div class='kicker'>01 / SOURCE DIRECTORY</div>", unsafe_allow_html=True)
+    st.title("Discover the story")
+    st.write("Find original reporting and official team updates. We link to publisher pages instead of copying their articles or videos.")
+    topic = st.text_input("Team, matchup or research topic", value=st.session_state.get("discover_topic", ""), placeholder="Example: Arkansas vs Tennessee")
+    if topic.strip():
+        encoded = quote(topic.strip(), safe="")
+        general_query = quote(topic.strip() + " sports news", safe="")
+        st.markdown("### Open source searches")
+        source_cols = st.columns(2)
+        with source_cols[0]:
+            st.markdown(f"[ESPN search](https://www.espn.com/search/results?q={general_query})")
+            st.markdown(f"[Official NCAA coverage](https://www.ncaa.com/search?query={encoded})")
+            st.markdown(f"[General web search](https://www.google.com/search?q={general_query})")
+        with source_cols[1]:
+            st.markdown(f"[TikTok search](https://www.tiktok.com/search?q={encoded})")
+            st.markdown("[The Odds API documentation](https://the-odds-api.com/liveapi/guides/v4/)")
+            st.markdown("[SportScore NCAA football scoreboard](https://sportscore.com/gridiron/)")
+        if st.button("Save this topic to my watchlist", type="primary"):
+            try:
+                supabase_client.table("research_watchlist").insert({
+                    "user_id": user_id,
+                    "question": topic.strip()[:300],
+                }).execute()
+                st.success("Topic saved privately.")
+            except Exception:
+                st.info("This topic may already be saved.")
+        if st.button("Open a research note for this topic"):
+            st.session_state.research_question = topic.strip()
             st.session_state.nav_target = "Research Lab"
             st.rerun()
     else:
-        st.info("Your results will appear here. Start with a specific event, person, policy or company.")
+        st.info("Enter a team or topic to generate direct links to original sources.")
+    st.markdown("---")
+    st.markdown("### Official data and publisher directories")
+    d1, d2, d3 = st.columns(3)
+    with d1:
+        st.markdown("**Leagues & competitions**")
+        st.markdown("[NFL](https://www.nfl.com/)")
+        st.markdown("[NCAA](https://www.ncaa.com/)")
+        st.markdown("[NBA](https://www.nba.com/)")
+        st.markdown("[MLB](https://www.mlb.com/)")
+    with d2:
+        st.markdown("**More sports**")
+        st.markdown("[NHL](https://www.nhl.com/)")
+        st.markdown("[ESPN Soccer](https://www.espn.com/soccer/)")
+        st.markdown("[ATP Tour](https://www.atptour.com/)")
+        st.markdown("[WTA](https://www.wtatennis.com/)")
+    with d3:
+        st.markdown("**Research sources**")
+        st.markdown("[Reuters](https://www.reuters.com/)")
+        st.markdown("[Associated Press](https://apnews.com/)")
+        st.markdown("[Official team news](https://www.ncaa.com/)")
+        st.markdown("[The Odds API](https://the-odds-api.com/)")
+    st.caption("Publisher pages are external sources. This app does not scrape or republish their text, video, photos, captions or live broadcasts.")
 
 # ------------------------------ research lab -----------------------------
 elif page == "Research Lab":
-    st.markdown("<div class='kicker'>02 / EVIDENCE STUDIO</div>", unsafe_allow_html=True)
+    st.markdown("<div class='kicker'>02 / EVIDENCE WORKSPACE</div>", unsafe_allow_html=True)
     st.title("Research Lab")
-    st.write("Ask a clear question. Review multiple reports. Separate facts from assumptions.")
+    st.write("Write your own summary of what you have found, add original source links, and separate facts from assumptions.")
     with st.form("research_form"):
-        question = st.text_area("Your research question", value=st.session_state.get("research_question", ""), height=85, placeholder="What is happening, what could change, and what evidence would confirm it?")
-        limit = st.slider("Sources to review", 5, 20, 12)
-        run = st.form_submit_button("Research question", type="primary")
-    if st.session_state.pop("run_research_now", False):
-        run = True
-        question = st.session_state.get("research_question", "")
+        question = st.text_input(
+            "Research question",
+            value=st.session_state.get("research_question", ""),
+            placeholder="Example: What factors matter most in this matchup?",
+        )
+        notes = st.text_area(
+            "Your own research notes",
+            value=st.session_state.get("research_notes", ""),
+            height=170,
+            placeholder="Summarize what you observed in your own words. Note dates, confirmed facts, disagreements and unknowns.",
+        )
+        source_text = st.text_area(
+            "Original source URLs (one per line)",
+            value=st.session_state.get("research_source_text", ""),
+            height=90,
+            placeholder="https://www.espn.com/...\nhttps://www.ncaa.com/...",
+        )
+        use_ai = st.checkbox("Create an AI-assisted analysis from my notes", value=True)
+        run = st.form_submit_button("Analyze my notes", type="primary")
     if run:
         if len(question.strip()) < 5:
-            st.warning("Write a little more detail so the search has context.")
+            st.warning("Enter a more specific research question.")
+        elif len(notes.strip()) < 20:
+            st.warning("Add at least a few sentences of your own notes before analyzing.")
         else:
-            with st.spinner("Collecting independent coverage…"):
+            source_urls = parse_source_urls(source_text)
+            st.session_state.research_question = question.strip()
+            st.session_state.research_notes = notes.strip()
+            st.session_state.research_source_text = "\n".join(source_urls)
+            plain_brief = (
+                "### Research question\n" + question.strip() +
+                "\n\n### User-authored notes\n" + notes.strip() +
+                "\n\n### Reference links\n" +
+                ("\n".join(f"- {url}" for url in source_urls) if source_urls else "No source links added.") +
+                "\n\n### What remains unknown\n- The linked pages have not been fetched or independently verified by this app.\n- Check dates, primary sources, injuries, lineup news and credible counter-evidence.\n- No independent win probability or proven edge has been calculated."
+            )
+            brief = plain_brief
+            if use_ai:
+                ai_cfg = {}
                 try:
-                    articles = search_news(question.strip(), limit=limit)
-                    st.session_state.research_articles = articles
-                    st.session_state.research_question = question.strip()
-                    st.session_state.research_error = ""
-                    grade, note = evidence_grade(articles)
-                    brief = local_brief(question.strip(), articles, grade)
-                    ai_cfg = {}
+                    ai_cfg = st.secrets.get("ai", {})
+                except st.errors.StreamlitSecretNotFoundError:
+                    pass
+                api_key = ai_cfg.get("groq_api_key", "") if hasattr(ai_cfg, "get") else ""
+                if api_key:
                     try:
-                        ai_cfg = st.secrets.get("ai", {})
-                    except st.errors.StreamlitSecretNotFoundError:
-                        pass
-                    api_key = ai_cfg.get("groq_api_key", "") if hasattr(ai_cfg, "get") else ""
-                    if api_key and articles:
-                        try:
-                            quota = supabase_client.rpc("claim_ai_research_request").execute()
-                            allowed = quota.data is True or quota.data == [True]
-                            if allowed:
-                                from ai_research import summarize_external_news
-                                brief = summarize_external_news(question.strip(), articles, api_key)
-                            else:
-                                st.warning("The shared free AI allowance is used for now. Showing the source-based research outline instead.")
-                        except Exception:
-                            st.warning("AI is temporarily unavailable. Showing the source-based research outline instead.")
-                    st.session_state.research_brief = brief
-                    st.session_state.research_grade = grade
-                    st.session_state.research_note = note
-                except Exception as error:
-                    st.session_state.research_error = type(error).__name__
+                        quota = supabase_client.rpc("claim_ai_research_request").execute()
+                        allowed = quota.data is True or quota.data == [True]
+                        if allowed:
+                            from ai_research import summarize_research_notes
+                            brief = summarize_research_notes(
+                                question.strip(),
+                                notes.strip(),
+                                source_urls,
+                                api_key,
+                            )
+                        else:
+                            st.warning("The shared free AI allowance is used for now. Showing your source-linked note instead.")
+                    except Exception as error:
+                        st.warning("AI analysis is unavailable right now. Your note is still saved in this session.")
+                else:
+                    st.info("AI is optional and is not configured yet. Showing your structured research note.")
+            st.session_state.research_brief = brief
+            st.session_state.research_source_urls = source_urls
+            st.session_state.research_error = ""
+
     if st.session_state.get("research_error"):
-        st.error("The research search could not be completed. Try another question.")
+        st.error("The research note could not be prepared.")
     if st.session_state.get("research_brief"):
-        articles = st.session_state.get("research_articles", [])
-        grade = st.session_state.get("research_grade", "Insufficient")
-        note = st.session_state.get("research_note", "")
-        one,two,three = st.columns(3)
-        one.metric("Evidence coverage", grade)
-        two.metric("Sources found", str(len(articles)))
-        three.metric("Independent domains", str(len({article_domain(a) for a in articles if article_domain(a)})))
-        st.caption(note)
+        source_urls = st.session_state.get("research_source_urls", [])
+        left, middle, right = st.columns(3)
+        left.metric("Your notes", "Ready")
+        middle.metric("Reference links", len(source_urls))
+        right.metric("Analysis", "AI-assisted" if "ai" in str(st.session_state.get("research_brief")).lower() and "AI is optional" not in str(st.session_state.get("research_brief")) else "Evidence note")
         st.markdown("---")
         st.markdown(st.session_state.research_brief)
-        st.warning("This is an evidence review, not a calibrated probability, guaranteed prediction, or instruction to place a bet. News search can miss relevant sources.")
-        if st.button("Save this research report", type="primary"):
+        st.warning("The app does not open or verify your links. AI can organize your notes, but it is not a calibrated sports prediction model and does not provide a betting instruction.")
+        if st.button("Save this research note", type="primary"):
             try:
-                save_report(st.session_state.research_question, st.session_state.research_brief, articles, grade)
+                save_report(
+                    st.session_state.research_question,
+                    st.session_state.research_brief,
+                    source_urls,
+                    "Limited" if source_urls else "Insufficient",
+                )
                 st.success("Saved to your private Research History.")
             except Exception:
-                st.error("Could not save the report. Check that the latest Supabase schema has been applied.")
-        with st.expander("Sources reviewed", expanded=True):
-            for i,a in enumerate(articles,1):
-                st.markdown(f"**[{i}] {a.get('title','Untitled')}**")
-                st.caption(f"{a.get('source_name','Unknown')} · {a.get('published_at') or 'Date unavailable'}")
-                st.markdown(f"[Open source]({a.get('link','#')})")
+                st.error("Could not save the note. Check your Supabase connection.")
+        if source_urls:
+            with st.expander("Original source links", expanded=True):
+                for url in source_urls:
+                    st.markdown(f"- [{clean_domain(url) or url}]({url})")
     else:
-        st.info("A useful research brief will show the reporting, source coverage, unresolved questions and next steps here.")
+        st.info("Your research note will appear here. Add your own observations and links to original sources.")
 
 # ------------------------------ watchlist -------------------------------
 elif page == "My Watchlist":
     st.markdown("<div class='kicker'>03 / FOLLOW</div>", unsafe_allow_html=True)
     st.title("My Watchlist")
-    st.write("Keep the questions you want to revisit. These are private to your account.")
+    st.write("Keep matchups and research questions private to your account.")
     with st.form("watch_add"):
-        q = st.text_input("Add a topic or question", placeholder="Example: U.S. jobs report")
+        q = st.text_input("Add a topic or matchup", placeholder="Example: College Football · Arkansas vs Tennessee")
         add = st.form_submit_button("Save topic", type="primary")
     if add:
         if len(q.strip()) < 5:
             st.warning("Enter at least five characters.")
         else:
             try:
-                supabase_client.table("research_watchlist").insert({"user_id":user_id,"question":q.strip()}).execute()
+                supabase_client.table("research_watchlist").insert({
+                    "user_id": user_id,
+                    "question": q.strip()[:300],
+                }).execute()
                 st.success("Topic saved.")
             except Exception:
                 st.info("That topic may already be on your list.")
-    rows = supabase_client.table("research_watchlist").select("id,question,created_at").eq("user_id",user_id).order("created_at",desc=True).execute().data or []
+    rows = supabase_client.table("research_watchlist").select(
+        "id,question,created_at"
+    ).eq("user_id", user_id).order("created_at", desc=True).execute().data or []
     if not rows:
-        st.info("Your watchlist is empty. Save a question to come back to it later.")
-    elif st.button("Research all saved topics", type="primary", help="Runs a fresh headline search for each saved topic and stores a source-coverage brief."):
-        completed = 0
-        with st.spinner("Researching your saved topics…"):
-            for saved in rows[:8]:
-                try:
-                    articles = search_news(saved["question"], limit=10)
-                    grade, note = evidence_grade(articles)
-                    brief = local_brief(saved["question"], articles, grade)
-                    save_report(saved["question"], brief, articles, grade)
-                    completed += 1
-                except Exception:
-                    continue
-        st.success(f"Finished {completed} of {min(len(rows), 8)} saved topics. Open Research History to review the briefs.")
+        st.info("Your watchlist is empty. Save a question or matchup to return to it later.")
     for row in rows:
         with st.container(border=True):
-            left,right = st.columns([5,1])
-            left.markdown("**"+row["question"]+"**")
-            left.caption("Added "+row["created_at"][:10])
-            if right.button("Research",key=f"research_{row['id']}"):
+            left, middle, right = st.columns([5, 1.3, 1])
+            left.markdown("**" + row["question"] + "**")
+            left.caption("Saved " + str(row["created_at"])[:10])
+            if middle.button("Research", key=f"research_{row['id']}"):
                 st.session_state.research_question = row["question"]
-                st.session_state.run_research_now = True
                 st.session_state.nav_target = "Research Lab"
                 st.rerun()
-            if right.button("Remove",key=f"remove_{row['id']}"):
-                supabase_client.table("research_watchlist").delete().eq("id",row["id"]).eq("user_id",user_id).execute()
+            if right.button("Remove", key=f"remove_{row['id']}"):
+                supabase_client.table("research_watchlist").delete().eq(
+                    "id", row["id"]
+                ).eq("user_id", user_id).execute()
                 st.rerun()
 
 # ---------------------------- practice portfolio -------------------------
