@@ -269,7 +269,7 @@ def save_report(question, brief, articles, grade):
 with st.sidebar:
     st.markdown("<div style='display:flex;gap:.65rem;align-items:center'><div style='width:38px;height:38px;border-radius:12px;background:linear-gradient(135deg,#6e8fff,#58d9bd);display:grid;place-items:center;color:#071321;font-weight:900;font-size:1.25rem'>✦</div><div><b style='font-size:1rem'>AI RESEARCH</b><div class='mini'>PREDICTIONS</div></div></div>", unsafe_allow_html=True)
     st.divider()
-    pages = ["Overview", "Discover", "Research Lab", "My Watchlist", "Practice Portfolio", "Research History", "Settings"]
+    pages = ["Sports Board", "Overview", "Discover", "Research Lab", "My Watchlist", "Practice Portfolio", "Research History", "Settings"]
     target = st.session_state.pop("nav_target", None)
     if target in pages:
         st.session_state["workspace_page"] = target
@@ -288,6 +288,148 @@ with st.sidebar:
         st.session_state.pop("supabase_access_token", None)
         st.session_state.pop("supabase_refresh_token", None)
         st.rerun()
+
+# ------------------------------ sports board ----------------------------
+if page == "Sports Board":
+    st.markdown("<div class='hero'><div class='hero-tag'>Sports research desk</div><h1>Matchups. Markets. Research.</h1><p>Compare market information with independent reporting. Clear numbers, small cards, and simple practice scenarios.</p></div>", unsafe_allow_html=True)
+    sport_dirs = {
+        "NFL": ["Cowboys", "Ravens", "Chiefs", "Bills", "Eagles", "49ers", "Lions", "Packers"],
+        "NBA": ["Celtics", "Lakers", "Warriors", "Knicks", "Suns", "Bucks", "Nuggets", "Mavericks"],
+        "MLB": ["Dodgers", "Yankees", "Braves", "Mets", "Phillies", "Cubs"],
+        "NHL": ["Oilers", "Panthers", "Rangers", "Bruins", "Avalanche", "Maple Leafs"],
+        "Soccer": ["Premier League", "Champions League", "MLS", "La Liga", "Serie A"],
+        "College": ["College Football", "College Basketball"],
+        "Tennis": ["ATP", "WTA", "Grand Slams"],
+    }
+    st.markdown("#### Sports directory")
+    dcols = st.columns(7)
+    for i, league in enumerate(sport_dirs):
+        with dcols[i]:
+            if st.button(league, key=f"dir_{league}", use_container_width=True):
+                st.session_state.sport_directory = league
+    selected_sport = st.session_state.get("sport_directory", "NFL")
+    st.caption("Browse a league, then enter the matchup or event you want to investigate.")
+    with st.container(border=True):
+        st.markdown(f"**{selected_sport} · Matchup finder**")
+        with st.form("sports_matchup"):
+            team_a, team_b = st.columns(2)
+            first = team_a.text_input("Team / side A", value=st.session_state.get("sports_a", "Cowboys"))
+            second = team_b.text_input("Team / side B", value=st.session_state.get("sports_b", "Ravens"))
+            event_extra = st.text_input("Game date or event detail (optional)", placeholder="Example: Week 8 · Sunday")
+            find_matchup = st.form_submit_button("Research matchup", type="primary", use_container_width=True)
+        if find_matchup:
+            if not first.strip() or not second.strip():
+                st.warning("Enter both sides of the matchup.")
+            else:
+                matchup = f"{first.strip()} vs {second.strip()}"
+                query = f"{matchup} {selected_sport} game preview injuries team news"
+                with st.spinner("Reviewing recent independent sports reporting…"):
+                    try:
+                        found = search_news(query, limit=12)
+                        grade, note = evidence_grade(found)
+                        st.session_state.sports_matchup = matchup
+                        st.session_state.sports_articles = found
+                        st.session_state.sports_grade = grade
+                        st.session_state.sports_note = note
+                        st.session_state.sports_detail = event_extra.strip()
+                        st.session_state.sports_error = ""
+                    except Exception:
+                        st.session_state.sports_error = "The news search is temporarily unavailable."
+    if st.session_state.get("sports_error"):
+        st.error(st.session_state.sports_error)
+    if st.session_state.get("sports_matchup"):
+        matchup = st.session_state.sports_matchup
+        articles = st.session_state.get("sports_articles", [])
+        grade = st.session_state.get("sports_grade", "Insufficient")
+        domains = {article_domain(a) for a in articles if article_domain(a)}
+        left, center, right = st.columns([1.15, 1, 1])
+        with left:
+            with st.container(border=True):
+                st.caption("MATCHUP")
+                st.markdown(f"### {html.escape(matchup)}")
+                st.caption(st.session_state.get("sports_detail") or selected_sport)
+                st.markdown("<span class='pill'>NEWS RESEARCH</span>", unsafe_allow_html=True)
+        with center:
+            with st.container(border=True):
+                st.caption("KALSHI MARKET")
+                st.markdown("### Not connected")
+                st.caption("Live market price is unavailable until approved market-data access is configured. No quote is being guessed.")
+        with right:
+            with st.container(border=True):
+                st.caption("OUR RESEARCH READ")
+                st.markdown(f"### {grade}")
+                st.caption("Evidence coverage only — not a win probability or a side recommendation.")
+        st.markdown("#### Quick evidence view")
+        e1,e2,e3 = st.columns(3)
+        e1.metric("Reports found", len(articles))
+        e2.metric("Publisher domains", len(domains))
+        e3.metric("Dated reports", sum(bool(a.get("published_at")) for a in articles))
+        coverage_pct = min(100, round(len(domains) / 6 * 100)) if domains else 0
+        circle = f"<div style='width:92px;height:92px;border-radius:50%;background:conic-gradient(#70a0ff {coverage_pct}%,#263650 0);display:grid;place-items:center;margin:auto'><div style='width:68px;height:68px;border-radius:50%;background:#101a2d;display:grid;place-items:center;font-size:1.05rem;font-weight:800;color:#eaf0ff'>{len(domains)}<span style='font-size:.55rem;font-weight:500'>/6</span></div></div>"
+        g1,g2 = st.columns([1,3])
+        with g1:
+            st.markdown(circle, unsafe_allow_html=True)
+            st.caption("Publisher breadth")
+        with g2:
+            st.markdown("**What the evidence says so far**")
+            st.caption(st.session_state.get("sports_note", "No source-coverage note available."))
+            if len(domains) < 2:
+                st.info("Not enough independent publisher coverage to support a research lean.")
+            elif len(domains) < 4:
+                st.info("Coverage is developing. Check injuries, lineup news, recent form and opposing reporting before drawing a conclusion.")
+            else:
+                st.info("Coverage is broad. Read original reports and verify key facts; broad coverage is not proof of an outcome.")
+        st.markdown("#### Simple practice return calculator")
+        st.caption("Illustrative only. Enter a price you have independently verified. This is not a live Kalshi quote or a trade instruction.")
+        with st.container(border=True):
+            p1,p2,p3 = st.columns(3)
+            practice_side = p1.selectbox("Contract side", ["YES", "NO"], key="sports_practice_side")
+            entry_cents = p2.number_input("Your entry price (¢)", min_value=1, max_value=99, value=50, key="sports_entry_price")
+            stake_dollars = p3.number_input("Practice amount ($)", min_value=1.0, max_value=50.0, value=10.0, step=1.0, key="sports_stake")
+            stake_cents = int(round(stake_dollars * 100))
+            contracts = stake_cents // int(entry_cents)
+            total_cost = contracts * int(entry_cents)
+            payout = contracts * 100
+            profit = payout - total_cost
+            r1,r2,r3,r4 = st.columns(4)
+            r1.metric("Contracts", contracts)
+            r2.metric("Cost", money(total_cost))
+            r3.metric("Payout if correct", money(payout))
+            r4.metric("Profit if correct", money(profit))
+            st.caption(f"If wrong: lose {money(total_cost)}. Fees, spread and slippage are not included. Simplified practice example.")
+            if st.button("Save matchup to my watchlist", type="primary"):
+                try:
+                    supabase_client.table("research_watchlist").insert({"user_id":user_id,"question":f"{selected_sport}: {matchup}"}).execute()
+                    st.success("Saved to your private watchlist.")
+                except Exception:
+                    st.info("Could not save this matchup. It may already be saved.")
+        st.markdown("#### Reporting table")
+        if articles:
+            table_rows = [{
+                "Headline": a.get("title", "Untitled")[:90],
+                "Publisher": a.get("source_name", "Unknown"),
+                "Date": (a.get("published_at") or "")[:10],
+                "Source": a.get("link", ""),
+            } for a in articles[:8]]
+            st.dataframe(pd.DataFrame(table_rows), use_container_width=True, hide_index=True, column_config={"Source": st.column_config.LinkColumn("Open", display_text="Read")})
+            if st.button("Save matchup research report"):
+                try:
+                    brief = local_brief(matchup, articles, grade)
+                    save_report(f"{selected_sport}: {matchup}", brief, articles, grade)
+                    st.success("Saved to Research History.")
+                except Exception:
+                    st.error("Could not save the research report.")
+        else:
+            st.info("No usable reporting found. Try the teams' full names or a more specific event.")
+    else:
+        st.markdown("#### Matchup examples")
+        ex1,ex2,ex3 = st.columns(3)
+        for col, name, desc in [(ex1,"Cowboys vs Ravens","NFL · game preview and team news"),(ex2,"Knicks vs Suns","NBA · injuries and recent form"),(ex3,"Dodgers vs Yankees","MLB · pitching and lineup updates")]:
+            with col:
+                with st.container(border=True):
+                    st.markdown(f"**{name}**")
+                    st.caption(desc)
+        st.info("Choose a league and enter a matchup to build its research card. Market prices stay marked unavailable until a permitted live data source is connected.")
 
 # ------------------------------ overview --------------------------------
 if page == "Overview":
