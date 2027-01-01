@@ -8,6 +8,8 @@ A beginner-friendly Streamlit research dashboard with a read-only Kalshi DEMO ac
 - Retrieves two-sided quote information from market listings and uses a bounded batch order-book fallback when quotes are missing.
 - Ranks markets using activity, depth, spread quality, and price balance. These are descriptive market-quality rankings, not forecasts.
 - Shows market details, rule text when returned by the API, and recent hourly price history.
+- Includes a plain-language YES/NO contract calculator showing estimated entry cost, payout, maximum profit, maximum loss and break-even price, with a two-outcome chart.
+- Includes an AI research and controls roadmap page that clearly identifies current permission and implementation gates; it does not claim an AI model is active.
 - Searches public Google News RSS headline results. This is headline discovery, not full-web research or fact-checking.
 - Records local YES/NO paper positions and simulated P/L.
 - Connects to a Kalshi **DEMO** account using a signed, read-only balance request. The connector is hard-coded to the demo read host.
@@ -36,7 +38,7 @@ Never paste the private key into chat, commit it to GitHub, or put it in a sourc
 
 **AI/data permission gate.** Kalshi's published Data Terms of Use currently prohibit using Kalshi Data in connection with AI or machine-learning tools without prior written authorization. This project therefore does not send Kalshi market or account data to an AI model. Before adding an AI that reasons over Kalshi prices, order books, rules, or account data, obtain written clarification/permission from Kalshi and review the applicable Developer Agreement. The current score is a deterministic heuristic, not an AI prediction model.
 
-Research scores are not calibrated probabilities or recommendations. News results are headline discovery, not verified evidence. Simulated P/L excludes fees, slippage, and real-world fill constraints.
+Research scores are not calibrated probabilities or recommendations. The contract calculator is a scenario tool, not a signal to buy either side; it uses displayed quotes and excludes fees and slippage. News results are headline discovery, not verified evidence. Simulated P/L excludes fees, slippage, and real-world fill constraints.
 
 Paper positions are stored in a local SQLite file in the app environment. A separate persistent cloud database is not configured; do not assume the local file is a permanent archive.
 
