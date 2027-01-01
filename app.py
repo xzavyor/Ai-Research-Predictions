@@ -193,7 +193,7 @@ else:
 
 # ----------------------------- helpers ----------------------------------
 def money(cents):
-    return f"\${float(cents)/100:,.2f}"
+    return f"${float(cents)/100:,.2f}"
 
 def clean_domain(url):
     try:
