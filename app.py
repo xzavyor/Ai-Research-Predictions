@@ -12,7 +12,7 @@ from risk_manager import (
     MAX_CONTRACTS, MAX_EXPOSURE_CENTS, MAX_TRADE_CENTS,
     STARTING_BALANCE_CENTS, calculate_exposure, get_available_balance,
 )
-from supabase_config import read_supabase_settings
+from supabase_config import StreamlitAuthStorage, read_supabase_settings
 
 st.set_page_config(
     page_title="AI Research Predictions",
@@ -62,7 +62,7 @@ if os.environ.get("KALSHI_AI_TEST_MODE") == "1":
     user_id, user_email = "test-user", "test@example.com"
     supabase_config = {}
 else:
-    from supabase import create_client
+    from supabase import ClientOptions, create_client
     try:
         streamlit_secrets = st.secrets
     except st.errors.StreamlitSecretNotFoundError:
@@ -76,7 +76,11 @@ else:
         st.markdown("<div class='hero'><div class='hero-tag'>Your independent research workspace</div><h1>AI Research Predictions</h1><p>A calmer, clearer way to investigate events, compare evidence and learn from your research.</p></div>", unsafe_allow_html=True)
         st.error("Secure account setup is not finished. Add SUPABASE_URL and SUPABASE_KEY (a publishable key) in Streamlit Cloud → App → Settings → Secrets. The nested [supabase] format is also supported.")
         st.stop()
-    supabase_client = create_client(supabase_url, supabase_key)
+    supabase_client = create_client(
+        supabase_url,
+        supabase_key,
+        options=ClientOptions(storage=StreamlitAuthStorage(st.session_state)),
+    )
     if "account_user" not in st.session_state:
         st.session_state.account_user = None
 
