@@ -1,0 +1,35 @@
+
+import requests
+
+BASE_URL = "https://api.elections.kalshi.com/trade-api/v2"
+
+
+def get_open_markets(limit=1000):
+    """Fetch currently open public Kalshi markets."""
+    url = f"{BASE_URL}/markets"
+
+    params = {
+        "status": "open",
+        "limit": limit,
+    }
+
+    response = requests.get(
+        url,
+        params=params,
+        timeout=20
+    )
+
+    response.raise_for_status()
+
+    data = response.json()
+    return data.get("markets", [])
+
+
+def get_market(market_ticker):
+    """Fetch one market by its ticker."""
+    url = f"{BASE_URL}/markets/{market_ticker}"
+
+    response = requests.get(url, timeout=20)
+    response.raise_for_status()
+
+    return response.json().get("market", {})
