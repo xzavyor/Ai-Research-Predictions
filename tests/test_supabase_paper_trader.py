@@ -24,41 +24,35 @@ class SupabasePaperTradeTests(unittest.TestCase):
         client.table.assert_called_once_with("paper_trades")
         query.eq.assert_called_once_with("user_id", "user-123")
 
-    def test_open_trade_writes_the_authenticated_user_id(self):
+    def test_open_trade_uses_authenticated_database_risk_function(self):
         query = MagicMock()
         query.select.return_value = query
         query.eq.return_value = query
         query.order.return_value = query
         query.execute.return_value = SimpleNamespace(data=[])
-        insert_query = MagicMock()
-        insert_query.insert.return_value = insert_query
-        insert_query.execute.return_value = SimpleNamespace(data=[{"id": 10}])
         client = MagicMock()
         client.table.return_value = query
-        client.table.side_effect = [query, insert_query]
+        client.rpc.return_value.execute.return_value = SimpleNamespace(data=10)
 
         result = open_trade("EVENT", "YES", 40, 1, user_id="user-123", client=client)
 
         self.assertEqual(result, 10)
-        insert_query.insert.assert_called_once_with({
-            "user_id": "user-123", "ticker": "EVENT", "side": "YES",
-            "entry_price": 40, "contracts": 1, "status": "OPEN", "result": 0,
+        client.rpc.assert_called_once_with("open_practice_trade", {
+            "p_ticker": "EVENT", "p_side": "YES",
+            "p_price_cents": 40, "p_contracts": 1,
         })
 
-    def test_settle_trade_cannot_read_or_update_another_users_position(self):
-        read_query = MagicMock()
-        read_query.select.return_value = read_query
-        read_query.eq.return_value = read_query
-        read_query.limit.return_value = read_query
-        read_query.execute.return_value = SimpleNamespace(data=[])
+    def test_settlement_uses_server_owned_identity_and_atomic_rpc(self):
         client = MagicMock()
-        client.table.return_value = read_query
+        client.rpc.return_value.execute.return_value = SimpleNamespace(data=120)
 
-        with self.assertRaises(ValueError):
-            settle_trade(10, "YES", user_id="other-user", client=client)
+        result = settle_trade(10, "YES", user_id="user-123", client=client)
 
-        read_query.eq.assert_any_call("user_id", "other-user")
-        read_query.execute.assert_called_once()
+        self.assertEqual(result, 120)
+        client.rpc.assert_called_once_with("settle_practice_trade", {
+            "p_trade_id": 10, "p_outcome": "YES",
+        })
+        self.assertNotIn("user_id", client.rpc.call_args.args[1])
 
 
 if __name__ == "__main__":
