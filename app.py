@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+import os
 
 import pandas as pd
 import streamlit as st
@@ -122,6 +123,28 @@ def trades_frame():
 # ---------------------------------------------------------------------------
 @st.cache_data(ttl=90, show_spinner="Loading open markets and checking quotes…")
 def load_market_data():
+    if os.environ.get("KALSHI_AI_TEST_MODE") == "1":
+        sample = [{
+            "ticker": "TEST-CI-MARKET",
+            "title": "Test market for dashboard rendering",
+            "yes_bid_dollars": "0.4000",
+            "yes_ask_dollars": "0.4200",
+            "volume_fp": "100.00",
+            "volume_24h_fp": "20.00",
+            "open_interest_fp": "50.00",
+            "liquidity_dollars": "12.00",
+            "rules_primary": "Test-only market data.",
+        }]
+        return {
+            "markets": sample,
+            "markets_loaded": 1,
+            "orderbooks_checked": 0,
+            "markets_with_quotes": 1,
+            "list_quote_markets": 1,
+            "orderbook_error": "",
+            "refreshed_at": datetime.now(timezone.utc).isoformat(),
+        }
+
     all_markets = get_open_markets(limit=1000, max_pages=10)
     initial_rankings = analyze_markets(all_markets)
     already_quoted = set(initial_rankings["ticker"].astype(str)) if not initial_rankings.empty else set()
@@ -167,6 +190,8 @@ def load_market_data():
 
 @st.cache_data(ttl=300, show_spinner="Loading recent market history…")
 def load_market_history(ticker):
+    if os.environ.get("KALSHI_AI_TEST_MODE") == "1":
+        return {"candlesticks": []}
     return get_market_history(ticker, period_interval=60)
 
 
