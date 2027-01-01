@@ -1,6 +1,6 @@
 # Kalshi AI — Research Desk
 
-A Streamlit research dashboard with Google OpenID Connect sign-in, account-isolated practice records, market-quality research tools, and headline discovery.
+A Streamlit research dashboard with free email-and-password prototype accounts, account-isolated practice records, market-quality research tools, and headline discovery.
 
 ## Current capabilities
 
@@ -15,25 +15,11 @@ A Streamlit research dashboard with Google OpenID Connect sign-in, account-isola
 - Requires Google sign-in and isolates paper positions by user ID. Per-user Kalshi account connections are not enabled yet.
 - Includes automated tests and a GitHub Actions workflow.
 
-## Public account sign-in
+## Free account sign-in
 
-The app requires Google OpenID Connect sign-in and uses the provider-issued `sub` claim as the account boundary for paper-trading records. A user can only read, settle, and export their own practice positions. Existing unscoped records are retained under a legacy owner ID and are not exposed to new accounts.
+The app includes a built-in early-access email-and-password account system. Passwords are stored as PBKDF2-HMAC-SHA256 hashes with unique random salts; plaintext passwords are never stored. Each account receives a random internal user ID, and paper positions are scoped to that ID.
 
-To enable sign-in in Streamlit Community Cloud, create OAuth 2.0 credentials in Google Cloud Console for a Web application. Add the deployed app URL plus `/oauth2callback` to the authorized redirect URIs. Then add the following to Streamlit Cloud → app → Settings → Secrets, replacing the placeholders:
-
-       [auth]
-       redirect_uri = "https://YOUR-APP.streamlit.app/oauth2callback"
-       cookie_secret = "GENERATE_A_LONG_RANDOM_SECRET"
-
-       [auth.google]
-       client_id = "YOUR_GOOGLE_OAUTH_CLIENT_ID"
-       client_secret = "YOUR_GOOGLE_OAUTH_CLIENT_SECRET"
-       server_metadata_url = "https://accounts.google.com/.well-known/openid-configuration"
-       client_kwargs = { "scope" = "openid email profile" }
-
-Do not commit OAuth secrets to GitHub. The login screen stays closed until the provider credentials are configured. The current deployment must be configured by the site owner before anyone can sign in.
-
-**Important:** account-isolated SQLite storage is an interim foundation, not production-grade multi-instance storage. Before a broad public launch, move user data to a managed database with row-level security, add account deletion/export flows, and implement per-user encrypted exchange credential storage. Individual Kalshi account connections are intentionally disabled in this build; the old site-wide demo key is no longer exposed to signed-in users.
+This is a prototype, not production-grade authentication. There is no email verification, password reset, or account recovery. The app uses local SQLite storage, which is not suitable for reliable multi-instance public hosting and may not persist across all hosting changes. Before a broad public launch, migrate accounts and practice records to a managed database with row-level security, add verified email and secure recovery, rate limiting, account deletion/export, and operational backups. Users should not reuse passwords from other services.
 
 ## Demo account connection
 
