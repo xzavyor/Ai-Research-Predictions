@@ -48,6 +48,34 @@ def get_open_markets(limit=1000, max_pages=10):
     return markets
 
 
+def add_orderbook_quotes(markets, batch_size=100):
+    """Fill missing top-of-book quotes from Kalshi's public batch orderbook API."""
+    url = "https://external-api.kalshi.com/trade-api/v2/markets/orderbooks"
+    enriched = [dict(market) for market in markets]
+    for offset in range(0, len(enriched), batch_size):
+        batch = enriched[offset:offset + batch_size]
+        tickers = [market.get("ticker") for market in batch if market.get("ticker")]
+        if not tickers:
+            continue
+        data = _get_json(url, params={"tickers": ",".join(tickers)})
+        books = data.get("orderbooks", [])
+        for market, book in zip(batch, books):
+            orderbook = book.get("orderbook_fp") or book.get("orderbook") or {}
+            yes_levels = orderbook.get("yes_dollars") or []
+            no_levels = orderbook.get("no_dollars") or []
+            if not yes_levels or not no_levels:
+                continue
+            try:
+                best_yes_bid = float(yes_levels[-1][0])
+                best_no_bid = float(no_levels[-1][0])
+            except (TypeError, ValueError, IndexError):
+                continue
+            # A NO bid at X is the complementary YES ask at 1-X.
+            market["yes_bid_dollars"] = f"{best_yes_bid:.4f}"
+            market["yes_ask_dollars"] = f"{1.0 - best_no_bid:.4f}"
+    return enriched
+
+
 def get_market(market_ticker):
     if not market_ticker:
         raise ValueError("Market ticker is required")
