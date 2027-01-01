@@ -48,9 +48,14 @@ else:
     except st.errors.StreamlitSecretNotFoundError:
         supabase_config = {}
     supabase_url = supabase_config.get("url", "") if hasattr(supabase_config, "get") else ""
-    supabase_anon_key = supabase_config.get("anon_key", "") if hasattr(supabase_config, "get") else ""
+    supabase_publishable_key = ""
+    if hasattr(supabase_config, "get"):
+        supabase_publishable_key = (
+            supabase_config.get("publishable_key", "")
+            or supabase_config.get("anon_key", "")
+        )
 
-    if not supabase_url or not supabase_anon_key:
+    if not supabase_url or not supabase_publishable_key:
         st.title("Kalshi AI is setting up secure accounts")
         st.info(
             "The site owner must create a free Supabase project and add its URL and "
@@ -58,7 +63,7 @@ else:
         )
         st.stop()
 
-    supabase_client = create_client(supabase_url, supabase_anon_key)
+    supabase_client = create_client(supabase_url, supabase_publishable_key)
     if "account_user" not in st.session_state:
         st.session_state.account_user = None
 
