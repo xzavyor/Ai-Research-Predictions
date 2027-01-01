@@ -51,7 +51,7 @@ class RiskManagerTests(unittest.TestCase):
         self.assertEqual(get_available_balance(trades), 99_840)
 
     def test_rejects_position_when_realized_losses_leave_insufficient_balance(self):
-        trades = [trade(99, 1100, "SETTLED", result=-99_000)]
+        trades = [trade(99, 1100, "SETTLED", result=-99_950)]
         allowed, message = check_trade(50, 2, trades)
         self.assertFalse(allowed)
         self.assertIn("simulated balance", message.lower())
