@@ -1040,7 +1040,7 @@ elif page == "2. Practice trades":
                 try:
                     allowed, reason = check_trade(
                         int(manual_price), int(manual_contracts),
-                        get_trades(user_id, client=supabase_client),
+                        safe_get_trades(user_id, client=supabase_client),
                     )
                     if not allowed:
                         st.error(reason)
