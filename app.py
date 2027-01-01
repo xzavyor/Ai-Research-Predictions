@@ -470,6 +470,19 @@ elif page == "My Watchlist":
     rows = supabase_client.table("research_watchlist").select("id,question,created_at").eq("user_id",user_id).order("created_at",desc=True).execute().data or []
     if not rows:
         st.info("Your watchlist is empty. Save a question to come back to it later.")
+    elif st.button("Research all saved topics", type="primary", help="Runs a fresh headline search for each saved topic and stores a source-coverage brief."):
+        completed = 0
+        with st.spinner("Researching your saved topics…"):
+            for saved in rows[:8]:
+                try:
+                    articles = search_news(saved["question"], limit=10)
+                    grade, note = evidence_grade(articles)
+                    brief = local_brief(saved["question"], articles, grade)
+                    save_report(saved["question"], brief, articles, grade)
+                    completed += 1
+                except Exception:
+                    continue
+        st.success(f"Finished {completed} of {min(len(rows), 8)} saved topics. Open Research History to review the briefs.")
     for row in rows:
         with st.container(border=True):
             left,right = st.columns([5,1])
