@@ -1,6 +1,6 @@
 # Kalshi AI — Research Desk
 
-A Streamlit research dashboard with free email-and-password prototype accounts, account-isolated practice records, market-quality research tools, and headline discovery.
+A Streamlit research dashboard with Supabase Auth, row-level-secured practice records, and headline discovery. Kalshi market display, AI analysis of Kalshi data, and live trade routing are gated pending written approvals.
 
 ## Current capabilities
 
@@ -15,11 +15,17 @@ A Streamlit research dashboard with free email-and-password prototype accounts, 
 - Requires Google sign-in and isolates paper positions by user ID. Per-user Kalshi account connections are not enabled yet.
 - Includes automated tests and a GitHub Actions workflow.
 
-## Free account sign-in
+## Accounts and persistent practice records
 
-The app includes a built-in early-access email-and-password account system. Passwords are stored as PBKDF2-HMAC-SHA256 hashes with unique random salts; plaintext passwords are never stored. Each account receives a random internal user ID, and paper positions are scoped to that ID.
+Hosted sign-in uses Supabase Auth, and simulated positions are stored in Supabase Postgres. The application uses only the publishable/anon key; never put the service-role key in Streamlit Secrets. The SQL schema enables Row Level Security so each user can only read, insert, and settle their own practice positions.
 
-This is a prototype, not production-grade authentication. There is no email verification, password reset, or account recovery. The app uses local SQLite storage, which is not suitable for reliable multi-instance public hosting and may not persist across all hosting changes. Before a broad public launch, migrate accounts and practice records to a managed database with row-level security, add verified email and secure recovery, rate limiting, account deletion/export, and operational backups. Users should not reuse passwords from other services.
+Create a free Supabase project, run `supabase/schema.sql` in its SQL Editor, then add to Streamlit Community Cloud → app → Settings → Secrets:
+
+       [supabase]
+       url = "https://YOUR-PROJECT.supabase.co"
+       anon_key = "YOUR_SUPABASE_PUBLISHABLE_OR_ANON_KEY"
+
+Supabase currently lists a Free plan with 50,000 monthly active users and 500 MB of database storage. Free projects can pause after one week of inactivity and the Free plan has no automatic backups. This is an early beta tier, not a reliable always-on production setup. Check the current limits before launch.
 
 ## Demo account connection
 
@@ -70,3 +76,13 @@ The public market scanner and headline search do not require an API key. The dem
 ## Deploy
 
 Deploy this repository with Streamlit Community Cloud and set the main file to `app.py`. Add demo credentials only through the app's Secrets settings, never through repository files.
+
+## Kalshi integration approval gate
+
+This application is not currently authorized to offer Kalshi trading to other users. Kalshi's current Build on Kalshi guidance says products through which other people trade must apply through its Independent Software Vendor route, and must not collect users' personal API keys. Displaying Kalshi data to users or building products on that data requires a data license. Kalshi's Data Terms explicitly prohibit using Kalshi Data with AI/ML without prior written authorization. Production market feeds, AI analysis of Kalshi data, and order routing are therefore disabled until the required agreements and approvals are received in writing.
+
+Contact institutional@kalshi.com for the ISV/Technology Service Vendor application and data-license route. Ask them to confirm in writing whether and how an AI system may use market data.
+
+## Risk controls for any future authorized trading
+
+Before live execution, implement per-user order limits, maximum exposure, daily loss limits, stale-quote and price-collar checks, duplicate-order idempotency, order/fill reconciliation, emergency stop, audit logs, and explicit user authorization. Never represent the product as guaranteeing profit or preventing loss.
