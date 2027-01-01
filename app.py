@@ -35,27 +35,48 @@ st.set_page_config(
 )
 
 
-# Public-user authentication uses Streamlit OpenID Connect. Each account gets
-# an isolated paper-trading namespace based on the provider-issued subject ID.
-auth_config = st.secrets.get("auth", {})
-google_config = auth_config.get("google", {}) if hasattr(auth_config, "get") else {}
-if not google_config or not google_config.get("client_id") or not google_config.get("client_secret"):
-    st.title("Kalshi AI is preparing for public accounts")
-    st.info("Secure sign-in is not configured yet. The site owner must add Google OpenID Connect credentials in Streamlit Cloud Secrets before public access can open.")
-    st.stop()
+# Free built-in account system. Passwords are PBKDF2-hashed with per-user salts.
+from account_auth import authenticate_user, create_user
 
-if not st.user.is_logged_in:
+if "account_user" not in st.session_state:
+    st.session_state.account_user = None
+
+if st.session_state.account_user is None:
     st.title("Welcome to Kalshi AI")
-    st.write("Sign in securely to open your private research and practice workspace.")
-    st.button("Continue with Google", type="primary", on_click=lambda: st.login("google"))
-    st.caption("Your practice records are separated by account. This app does not place real-money orders.")
+    st.write("Create a free account or sign in to open your private practice workspace.")
+    login_tab, register_tab = st.tabs(["Sign in", "Create account"])
+    with login_tab:
+        with st.form("account_login"):
+            login_email = st.text_input("Email address", key="login_email")
+            login_password = st.text_input("Password", type="password", key="login_password")
+            login_submit = st.form_submit_button("Sign in", type="primary", use_container_width=True)
+        if login_submit:
+            account = authenticate_user(login_email, login_password)
+            if account:
+                st.session_state.account_user = account
+                st.rerun()
+            st.error("Email or password is incorrect.")
+    with register_tab:
+        with st.form("account_register"):
+            register_email = st.text_input("Email address", key="register_email")
+            register_password = st.text_input("Create password (12+ characters)", type="password", key="register_password")
+            confirm_password = st.text_input("Confirm password", type="password", key="confirm_password")
+            register_submit = st.form_submit_button("Create free account", type="primary", use_container_width=True)
+        if register_submit:
+            if register_password != confirm_password:
+                st.error("The passwords do not match.")
+            else:
+                try:
+                    st.session_state.account_user = create_user(register_email, register_password)
+                    st.rerun()
+                except ValueError as error:
+                    st.error(str(error))
+    st.caption("Practice trading only. No real-money orders are placed.")
+    st.warning("Early access: accounts use the app's local SQLite storage. Do not reuse a password from another service. Email verification, password recovery, and production-grade multi-server storage are not yet available.")
     st.stop()
 
-user_id = st.user.get("sub")
-if not user_id:
-    st.error("Your sign-in provider did not return a stable account identifier. Please contact the site administrator.")
-    st.stop()
-user_email = st.user.get("email", "Signed-in user")
+user_id = st.session_state.account_user["user_id"]
+user_email = st.session_state.account_user["email"]
 
 st.markdown(
     """
