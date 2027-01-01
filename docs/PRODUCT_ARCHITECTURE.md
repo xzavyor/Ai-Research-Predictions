@@ -1,4 +1,4 @@
-# Kalshi AI — product architecture and launch gates
+# AI Research Predictions — product architecture and launch gates
 
 ## Product goal
 
