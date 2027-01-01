@@ -14,13 +14,13 @@ A Streamlit research dashboard with Supabase Auth, row-level-secured practice re
 
 ## Accounts and persistent practice records
 
-Hosted sign-in uses Supabase Auth, and simulated positions are stored in Supabase Postgres. The application uses only the publishable/anon key; never put the service-role key in Streamlit Secrets. The SQL schema enables Row Level Security so each user can only read, insert, and settle their own practice positions.
+Hosted sign-in uses Supabase Auth, and simulated positions are stored in Supabase Postgres. The application uses only the publishable key (`sb_publishable_...`); never put a secret key (`sb_secret_...`) or legacy `service_role` key in the app. The SQL schema enables Row Level Security so each user can only read, insert, and settle their own practice positions.
 
-Create a free Supabase project, run `supabase/schema.sql` in its SQL Editor, then set the Supabase Auth Site URL to your Streamlit app URL and add that URL to Auth → URL Configuration → Redirect URLs. Then add to Streamlit Community Cloud → app → Settings → Secrets:
+Create a free Supabase project, obtain its Project URL and publishable key from the Connect dialog or Settings → API Keys, run `supabase/schema.sql` in its SQL Editor, then set the Supabase Auth Site URL to your Streamlit app URL and add that URL to Auth → URL Configuration → Redirect URLs. Then add to Streamlit Community Cloud → app → Settings → Secrets:
 
        [supabase]
        url = "https://YOUR-PROJECT.supabase.co"
-       anon_key = "YOUR_SUPABASE_PUBLISHABLE_OR_ANON_KEY"
+       publishable_key = "sb_publishable_YOUR_KEY"
        app_url = "https://kalshi-ai-dashboard-mnrvatzzoikgdgktpvbgsl.streamlit.app"
 
 Supabase currently lists a Free plan with 50,000 monthly active users and 500 MB of database storage. Free projects can pause after one week of inactivity and the Free plan has no automatic backups. The default email sender is limited to 2 emails per hour; public sign-up and password reset at scale require configured SMTP. This is an early beta tier, not a reliable always-on production setup. Check the current limits before launch.
