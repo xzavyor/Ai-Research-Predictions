@@ -15,6 +15,19 @@ class StrategyTests(unittest.TestCase):
         self.assertGreaterEqual(result.iloc[0]["research_score"], 0)
         self.assertLessEqual(result.iloc[0]["research_score"], 100)
 
+
+    def test_supports_current_kalshi_dollar_and_fixed_point_fields(self):
+        result = analyze_markets([{
+            "ticker": "NEW-API", "title": "Current API market",
+            "yes_bid_dollars": "0.4200", "yes_ask_dollars": "0.4400",
+            "volume_fp": "120.00", "volume_24h_fp": "30.00",
+            "open_interest_fp": "75.00", "liquidity_dollars": "18.50",
+        }])
+        self.assertEqual(len(result), 1)
+        self.assertAlmostEqual(result.iloc[0]["yes_bid_cents"], 42.0)
+        self.assertAlmostEqual(result.iloc[0]["yes_ask_cents"], 44.0)
+        self.assertEqual(result.iloc[0]["volume_24h"], 30.0)
+
     def test_skips_missing_prices(self):
         result = analyze_markets([{"ticker": "BAD", "yes_bid": 0, "yes_ask": 0}])
         self.assertTrue(result.empty)
