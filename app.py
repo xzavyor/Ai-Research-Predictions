@@ -997,10 +997,17 @@ elif page == "Settings":
     st.markdown("[Request a free CollegeFootballData API key](https://collegefootballdata.com/)")
     st.markdown("[Open secure Supabase Edge Function Secrets](https://supabase.com/dashboard/project/iyidgcnoytolzqhtywdl/settings/functions)")
     st.markdown("Add the key under the exact name CFBD_API_KEY. The agent processes one season each two-hour run during backfill, then refreshes the current season every two hours. This is not live in-game play-by-play.")
-    cfb_status_rows = supabase_client.table("agent_cfb_model_status").select("status,last_sync_at,games_stored,training_games,holdout_games,holdout_brier,baseline_brier,predictions_count,last_error").eq("id",1).limit(1).execute().data or []
-    cfb_current = cfb_status_rows[0] if cfb_status_rows else {}
+    cfb_current = {}
+    if supabase_client is not None:
+        try:
+            cfb_status_rows = supabase_client.table("agent_cfb_model_status").select(
+                "status,last_sync_at,games_stored,training_games,holdout_games,holdout_brier,baseline_brier,predictions_count,last_error"
+            ).eq("id", 1).limit(1).execute().data or []
+            cfb_current = cfb_status_rows[0] if cfb_status_rows else {}
+        except Exception:
+            st.caption("College Football model status is temporarily unavailable.")
     ca, cb, cc = st.columns(3)
-    ca.metric("College model", str(cfb_current.get("status") or "Needs key").replace("_"," ").title())
+    ca.metric("College model", str(cfb_current.get("status") or "Needs key").replace("_", " ").title())
     cb.metric("Games archived", int(cfb_current.get("games_stored") or 0))
     cc.metric("Validated forecasts", int(cfb_current.get("predictions_count") or 0))
     if cfb_current.get("last_error"):
