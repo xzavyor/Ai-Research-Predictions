@@ -2,6 +2,8 @@
 import sqlite3
 from datetime import datetime, timezone
 
+from risk_manager import check_trade
+
 DB_NAME = "paper_trades.db"
 MAX_CONTRACTS = 50
 
@@ -33,12 +35,25 @@ def open_trade(ticker, side, price_cents, contracts=1):
         raise ValueError("Market ticker is required")
     if side not in ("YES", "NO"):
         raise ValueError("Side must be YES or NO")
-    if not isinstance(price_cents, (int, float)) or not 1 <= price_cents <= 99:
-        raise ValueError("Price must be between 1 and 99 cents")
-    if not isinstance(contracts, int) or not 1 <= contracts <= MAX_CONTRACTS:
-        raise ValueError(f"Contracts must be between 1 and {MAX_CONTRACTS}")
+    try:
+        numeric_price = float(price_cents)
+        numeric_contracts = int(contracts)
+    except (TypeError, ValueError):
+        raise ValueError("Enter a valid whole-cent price and contract count")
+    if not numeric_price.is_integer() or not 1 <= numeric_price <= 99:
+        raise ValueError("Price must be a whole-cent value from 1 to 99")
+    if numeric_contracts != contracts or not 1 <= numeric_contracts <= MAX_CONTRACTS:
+        raise ValueError(f"Contracts must be a whole number from 1 to {MAX_CONTRACTS}")
+
+    price_cents = int(numeric_price)
+    contracts = numeric_contracts
 
     with connect() as db:
+        existing_trades = db.execute("SELECT * FROM trades").fetchall()
+        allowed, reason = check_trade(price_cents, contracts, existing_trades)
+        if not allowed:
+            raise ValueError(reason)
+
         cursor = db.execute("""
             INSERT INTO trades
             (ticker, side, entry_price, contracts, created_at)
