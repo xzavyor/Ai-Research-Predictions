@@ -791,11 +791,19 @@ elif page == "6. AI research & controls":
                     if not articles:
                         st.info("No independent news headlines were found. Try a broader topic.")
                     else:
-                        from ai_research import summarize_external_news
-                        result = summarize_external_news(topic.strip(), articles, groq_api_key)
-                        st.session_state["ai_research_result"] = result
-                        st.session_state["ai_research_articles"] = articles
-                        st.session_state["ai_research_topic"] = topic.strip()
+                        quota_result = supabase_client.rpc("claim_ai_research_request").execute()
+                        quota_allowed = quota_result.data is True or quota_result.data == [True]
+                        if not quota_allowed:
+                            st.warning(
+                                "The free AI research allowance is used for now. Each account "
+                                "has a small daily limit and the site shares a daily provider cap."
+                            )
+                        else:
+                            from ai_research import summarize_external_news
+                            result = summarize_external_news(topic.strip(), articles, groq_api_key)
+                            st.session_state["ai_research_result"] = result
+                            st.session_state["ai_research_articles"] = articles
+                            st.session_state["ai_research_topic"] = topic.strip()
                 except Exception:
                     st.error(
                         "The AI research request could not be completed. The provider may "
