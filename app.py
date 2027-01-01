@@ -788,13 +788,20 @@ else:
             hide_index=True,
         )
     with st.container(border=True):
-        st.subheader("3 · Practice with paper trading")
+        st.subheader("3 · Search news evidence")
+        st.write(
+            "Use the News evidence page to find recent headlines about a topic. "
+            "Open the original reporting and compare more than one source; headlines "
+            "are not proof that a claim is true."
+        )
+    with st.container(border=True):
+        st.subheader("4 · Practice with paper trading")
         st.write(
             "Choose a market, select YES or NO, set a small contract count and open "
             "a simulated position. The app records an estimated entry cost only."
         )
     with st.container(border=True):
-        st.subheader("4 · Review performance")
+        st.subheader("5 · Review performance")
         st.write(
             "After the official market result is known, verify it on Kalshi and "
             "record the result in the simulator. The Performance page will summarize "
