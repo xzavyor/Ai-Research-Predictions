@@ -54,6 +54,36 @@ class SupabasePaperTradeTests(unittest.TestCase):
         })
         self.assertNotIn("user_id", client.rpc.call_args.args[1])
 
+    def test_database_risk_rejection_becomes_a_readable_validation_error(self):
+        query = MagicMock()
+        query.select.return_value = query
+        query.eq.return_value = query
+        query.order.return_value = query
+        query.execute.return_value = SimpleNamespace(data=[])
+        client = MagicMock()
+        client.table.return_value = query
+        client.rpc.return_value.execute.side_effect = Exception(
+            "This position exceeds the $50 practice limit"
+        )
+
+        with self.assertRaisesRegex(ValueError, r"\$50 practice limit"):
+            open_trade("EVENT", "YES", 99, 50, user_id="user-123", client=client)
+
+    def test_unknown_database_errors_are_not_exposed_to_the_user(self):
+        query = MagicMock()
+        query.select.return_value = query
+        query.eq.return_value = query
+        query.order.return_value = query
+        query.execute.return_value = SimpleNamespace(data=[])
+        client = MagicMock()
+        client.table.return_value = query
+        client.rpc.return_value.execute.side_effect = Exception(
+            "database password or internal SQL detail"
+        )
+
+        with self.assertRaisesRegex(ValueError, "Refresh the page and try again"):
+            open_trade("EVENT", "YES", 40, 1, user_id="user-123", client=client)
+
 
 if __name__ == "__main__":
     unittest.main()
