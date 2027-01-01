@@ -1,7 +1,7 @@
 import pandas as pd
 import streamlit as st
 
-from kalshi_client import get_open_markets
+from kalshi_client import get_open_markets, get_market_history
 from paper_trader import get_trades, open_trade, settle_trade
 from risk_manager import (
     STARTING_BALANCE_CENTS,
@@ -24,6 +24,11 @@ st.warning(
 @st.cache_data(ttl=60, show_spinner="Loading public Kalshi markets…")
 def load_markets():
     return get_open_markets(limit=1000, max_pages=10)
+
+
+@st.cache_data(ttl=300, show_spinner=False)
+def load_market_history(ticker):
+    return get_market_history(ticker, period_interval=60)
 
 
 def trades_frame():
@@ -104,6 +109,31 @@ if page == "Market Scanner":
                 "Component": ["Activity (35%)", "Depth (25%)", "Quote quality (25%)", "Price balance (15%)"],
                 "Score": [selected["activity_score"], selected["depth_score"], selected["quote_quality_score"], selected["price_balance_score"]],
             }), hide_index=True, use_container_width=True)
+
+            st.subheader("Recent price history")
+            try:
+                history = load_market_history(ticker)
+                candles = history.get("candlesticks", [])
+                points = []
+                for candle in candles:
+                    price_data = candle.get("price") or candle.get("yes_bid") or {}
+                    close = price_data.get("close_dollars", price_data.get("close"))
+                    timestamp = candle.get("end_period_ts")
+                    if close is not None and timestamp is not None:
+                        points.append({
+                            "Time": pd.to_datetime(timestamp, unit="s", utc=True),
+                            "YES price (¢)": float(close) * 100,
+                        })
+                if points:
+                    history_df = pd.DataFrame(points).set_index("Time").sort_index()
+                    st.line_chart(history_df)
+                    if len(history_df) > 1:
+                        change = history_df["YES price (¢)"].iloc[-1] - history_df["YES price (¢)"].iloc[0]
+                        st.caption(f"Observed 7-day hourly candle change: {change:+.1f}¢. Historical movement is descriptive, not a forecast.")
+                else:
+                    st.info("No candlestick history was returned for this market.")
+            except Exception as error:
+                st.info(f"Historical candles are unavailable for this market: {error}")
 
 elif page == "Paper Trading":
     st.header("Paper trading")
