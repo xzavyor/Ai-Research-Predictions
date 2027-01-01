@@ -5,6 +5,7 @@ import pandas as pd
 from kalshi_client import get_open_markets
 from strategy import analyze_markets
 from paper_trader import open_trade, settle_trade, get_trades
+from risk_manager import check_trade, calculate_exposure, get_available_balance
 
 
 st.set_page_config(
@@ -148,17 +149,35 @@ elif page == "Paper Trading":
                 f"${price * contracts / 100:.2f}"
             )
 
+            current_trades = get_trades()
+            current_exposure = calculate_exposure(current_trades)
+            available_balance = get_available_balance(current_trades)
+
+            risk_col1, risk_col2 = st.columns(2)
+            risk_col1.metric("Open exposure", f"${current_exposure / 100:.2f}")
+            risk_col2.metric("Available paper balance", f"${available_balance / 100:.2f}")
+            st.caption("Risk limits: $50 maximum per trade, $200 maximum total open exposure, and 50 contracts.")
+
             if st.button("Open paper trade"):
-                trade_id = open_trade(
-                    ticker,
-                    side,
+                allowed, reason = check_trade(
                     price,
-                    int(contracts)
+                    int(contracts),
+                    current_trades
                 )
 
-                st.success(
-                    f"Paper trade #{trade_id} opened!"
-                )
+                if not allowed:
+                    st.error(reason)
+                else:
+                    trade_id = open_trade(
+                        ticker,
+                        side,
+                        price,
+                        int(contracts)
+                    )
+
+                    st.success(
+                        f"Paper trade #{trade_id} opened!"
+                    )
 
     except Exception as error:
         st.error(f"Trading error: {error}")
