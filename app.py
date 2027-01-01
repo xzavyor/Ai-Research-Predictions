@@ -91,7 +91,7 @@ def render_hero():
 
 
 def money(cents):
-    return f"\${float(cents) / 100:,.2f}"
+    return "$" + f"{float(cents) / 100:,.2f}"
 
 
 def market_activity(market):
