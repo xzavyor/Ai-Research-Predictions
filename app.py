@@ -473,6 +473,18 @@ if page == "1. Find markets":
         if filtered.empty:
             st.info("No markets match those filters. Clear the search or lower the volume filter.")
         else:
+            st.subheader("Research shortlist")
+            st.caption("These are the highest market-quality scores in your filtered list — not predictions or instructions to buy.")
+            shortlist = filtered.head(3)
+            shortlist_columns = st.columns(len(shortlist))
+            for column, (_, candidate) in zip(shortlist_columns, shortlist.iterrows()):
+                with column:
+                    with st.container(border=True):
+                        st.markdown(f"**{candidate['title']}**")
+                        st.metric("Market-quality score", f"{candidate['research_score']:.1f}/100")
+                        st.caption(f"YES {candidate['yes_bid_cents']:.1f}¢ bid · {candidate['yes_ask_cents']:.1f}¢ ask")
+                        st.caption(f"Spread {candidate['spread_cents']:.1f}¢ · 24h volume {candidate['volume_24h']:,.0f}")
+                        st.caption(str(candidate["research_note"]))
             display_columns = [
                 "research_score", "title", "ticker", "midpoint_cents",
                 "spread_cents", "volume_24h", "open_interest",
@@ -514,7 +526,7 @@ if page == "1. Find markets":
             # Plain-language contract calculator: quote references only, no order is sent.
             st.divider()
             st.subheader("Trade planner — understand the numbers first")
-            st.caption("This calculator uses the current displayed quotes. YES uses the YES ask; NO uses 100¢ minus the YES bid. It does not tell you which outcome will happen or place an order.")
+            st.caption("This calculator estimates buying at the current ask: YES uses the YES ask; NO uses 100¢ minus the YES bid. A lower resting limit bid may not fill. This is not a prediction and does not place an order.")
             side_choice = st.radio("Which side are you examining?", ["YES", "NO"], horizontal=True, key=f"planner_side_{ticker}")
             entry_price = int(round(float(selected["yes_ask_cents"] if side_choice == "YES" else 100 - selected["yes_bid_cents"])))
             max_contracts_by_cost = max(1, min(MAX_CONTRACTS, MAX_TRADE_CENTS // max(entry_price, 1)))
@@ -526,11 +538,13 @@ if page == "1. Find markets":
             winning_payout = scenario["winning_payout_cents"]
             max_profit = scenario["max_profit_cents"]
             scenario_df = pd.DataFrame({"Outcome": [f"{side_choice} wins", f"{side_choice} loses"], "Simulated P/L ($)": [max_profit / 100, -entry_cost / 100]})
-            result_columns = st.columns(4)
+            potential_return = max_profit / entry_cost * 100 if entry_cost else 0.0
+            result_columns = st.columns(5)
             result_columns[0].metric("Estimated cost", money(entry_cost))
             result_columns[1].metric("Payout if correct", money(winning_payout))
             result_columns[2].metric("Potential profit", money(max_profit))
-            result_columns[3].metric("Maximum loss", money(entry_cost))
+            result_columns[3].metric("Return if correct", f"{potential_return:.1f}%")
+            result_columns[4].metric("Maximum loss", money(entry_cost))
             st.bar_chart(scenario_df.set_index("Outcome"))
             st.markdown(f"**Break-even price:** {entry_price}% before fees. The event would need to occur at least this often just to break even at this price, before fees and execution costs.")
             st.info(f"At {entry_price}¢, {int(contracts)} contract(s) cost {money(entry_cost)}. If the selected side wins, the payout is {money(winning_payout)} and the estimated profit is {money(max_profit)}. If it loses, the estimated loss is {money(entry_cost)}. Actual fills, fees and slippage can change these numbers.")
