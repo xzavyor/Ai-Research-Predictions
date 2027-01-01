@@ -36,3 +36,25 @@ create policy "Users settle their own practice trades"
 grant select, insert on public.paper_trades to authenticated;
 grant update (status, result) on public.paper_trades to authenticated;
 grant usage, select on sequence public.paper_trades_id_seq to authenticated;
+
+-- Allow each signed-in user to delete only their own Auth account.
+-- The foreign key above cascades deletion to their saved practice positions.
+create or replace function public.delete_my_account()
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+    deleted_count integer;
+begin
+    delete from auth.users
+    where id = auth.uid();
+
+    get diagnostics deleted_count = row_count;
+    return deleted_count = 1;
+end;
+$$;
+
+revoke all on function public.delete_my_account() from public;
+grant execute on function public.delete_my_account() to authenticated;
