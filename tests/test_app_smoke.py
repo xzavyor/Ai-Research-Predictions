@@ -21,7 +21,11 @@ class DashboardSmokeTests(unittest.TestCase):
             "🔎 Market scanner",
         ]
         for page in pages:
-            app.radio[0].set_value(page).run()
+            navigation = next(
+                radio for radio in app.radio
+                if radio.label == "Choose a section"
+            )
+            navigation.set_value(page).run()
             self.assertEqual(
                 len(app.exception),
                 0,
