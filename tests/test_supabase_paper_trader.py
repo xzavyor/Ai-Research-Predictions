@@ -31,6 +31,7 @@ class SupabasePaperTradeTests(unittest.TestCase):
         query.order.return_value = query
         query.execute.return_value = SimpleNamespace(data=[])
         insert_query = MagicMock()
+        insert_query.insert.return_value = insert_query
         insert_query.execute.return_value = SimpleNamespace(data=[{"id": 10}])
         client = MagicMock()
         client.table.return_value = query
