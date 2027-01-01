@@ -14,11 +14,13 @@
 
 | Provider | Data | Status | Current use and conditions |
 |---|---|---|---|
-| [The Odds API](https://the-odds-api.com/) | Multi-bookmaker event odds, event participants, bookmaker names and timestamps | **Enabled once the server API key is configured** | Public-facing commercial app display and derived analytics are allowed by its published terms, but raw data cannot be resold, repackaged or redistributed as a standalone feed. Keep the key server-side. The current free Starter plan lists 500 credits/month. One market × one region uses one credit. This app requests US head-to-head (moneyline) only every two hours, roughly 360 credits per 30 days before retries. Display provider/source timestamps and stale status. No bookmaker bet-slip links or wager routing are enabled. |
+| [The Odds API](https://the-odds-api.com/) | Multi-bookmaker event odds, event participants, bookmaker names and timestamps | **Enabled once the server API key is configured** | Current published terms support commercial dashboard display, derived values and statistical/ML training, but raw feed resale/redistribution is prohibited. Keep the key server-side. Current free Starter page lists 500 credits/month. One market × one region uses one credit. This app requests one US head-to-head market every two hours, rotating eight sports; each sport is therefore refreshed about every 16 hours, about 360 total credits per 30 days before retries. Display provider/source timestamps and stale status. No bookmaker bet-slip links or wager routing are enabled. |
 
 Official terms: https://the-odds-api.com/terms-and-conditions.html  
 Official pricing/coverage: https://the-odds-api.com/  
 Official API documentation: https://the-odds-api.com/liveapi/guides/v4/
+
+| [CollegeFootballData.com](https://collegefootballdata.com/) | FBS games, historical results, pregame Elo fields, team/player statistics and other historical data | **Enabled once the server API key is configured** | Terms effective 12 August 2026 expressly allow commercial websites/apps, private caching, historical analysis, backtesting, feature engineering, model training and commercialization of independently created derived outputs. Raw API data may not be redistributed as a dataset, bulk download, raw feed, public database mirror or substitute API; users must not receive direct/programmatic access to stored raw responses. Free tier currently lists 1,000 shared calls/month; College Football and College Basketball share the same quota pool. The agent uses one season call per two-hour run during a 10-season backfill, then one current-season call every two hours (~360/month). Free tier is historical/basic and does not include the live play-by-play tier. API key is non-transferable and must be server-side. Terms do not grant NCAA/team trademarks, logos, player likenesses, photos, audio or broadcast rights. | Attribution is appreciated and recommended: “Data provided by CollegeFootballData.com.” |
 
 ## Link-only publisher and social sources
 
@@ -75,6 +77,18 @@ Official references:
 - Polymarket US eligibility and availability: https://polymarket.us/trust and https://polymarket.us/affiliates
 - Polymarket App Terms: https://polymarket.us/tos
 - Polymarket.com international terms: https://polymarket.com/tos
+
+## CollegeFootballData.com terms and the model backfill
+
+The provider's current Terms of Use are effective 12 August 2026. They explicitly allow commercial apps, dashboards, private caching, historical analysis, backtesting, feature engineering, model training and commercialization of independently created derived predictions. They prohibit exposing stored raw responses to third parties, bulk redistributing the data, or operating a raw-feed/database-mirror substitute API. The terms state that the provider does not grant team/conference/NCAA trademarks, logos, player likenesses, photos, audio or broadcast rights. The API key is non-transferable and must remain server-side.
+
+The current Free tier is 1,000 API calls per month and is a historical/basic tier; the provider's tier documentation identifies live play-by-play as paid-tier data. The agent therefore uses historical FBS game results and Elo fields; it does not claim to supply live in-game play-by-play. A season-wide games request is used to keep API call volume small. College Football and College Basketball share a quota pool.
+
+Official references:
+- Terms: https://collegefootballdata.com/terms
+- Current tiers: https://collegefootballdata.com/api-tiers
+- API docs: https://api.collegefootballdata.com/api/docs
+- Data availability and update frequency: https://collegefootballdata.com/about
 
 ## Engineering controls in this repository
 
