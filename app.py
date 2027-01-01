@@ -28,13 +28,13 @@ st.markdown("""
 :root { --ink:#eaf0ff; --muted:#98a6c3; --line:rgba(161,180,220,.14); --panel:#111b31; --blue:#7c9cff; --mint:#65dfc0; }
 html, body, [class*="css"] { font-family:'DM Sans',sans-serif; }
 .stApp { background:radial-gradient(ellipse at 82% -8%,rgba(81,104,205,.22),transparent 34%),radial-gradient(ellipse at 8% 8%,rgba(45,177,159,.10),transparent 28%),#080e1c; color:var(--ink); }
-.block-container { max-width:1480px; padding:2.0rem 2.1rem 4rem; }
+.block-container { max-width:1180px; padding:1.1rem .9rem 3rem; }
 [data-testid="stSidebar"] { background:linear-gradient(180deg,#101a2d,#0b1222); border-right:1px solid var(--line); }
 [data-testid="stSidebar"] .block-container { padding-top:1.4rem; }
 h1,h2,h3 { font-family:'Manrope',sans-serif; letter-spacing:-.045em; }
-h1 { font-size:2.35rem !important; font-weight:800 !important; }
+h1 { font-size:1.85rem !important; font-weight:800 !important; }
 h2 { font-weight:750 !important; }
-div[data-testid="stMetric"] { background:linear-gradient(145deg,rgba(23,36,61,.94),rgba(14,24,42,.94)); border:1px solid var(--line); border-radius:16px; padding:1rem 1.1rem; }
+div[data-testid="stMetric"] { background:linear-gradient(145deg,rgba(23,36,61,.94),rgba(14,24,42,.94)); border:1px solid var(--line); border-radius:13px; padding:.65rem .75rem; }
 div[data-testid="stMetricLabel"] { color:#9eacc8; }
 div[data-testid="stMetricValue"] { font-family:'Manrope',sans-serif; letter-spacing:-.04em; }
 div.stButton > button, div.stDownloadButton > button { border-radius:11px; min-height:2.65rem; font-weight:700; border:1px solid rgba(147,169,215,.22); }
@@ -42,9 +42,9 @@ div.stButton > button[kind="primary"], div.stFormSubmitButton > button[kind="pri
 div[data-testid="stTextInput"] input, div[data-testid="stNumberInput"] input, div[data-testid="stTextArea"] textarea { border-radius:10px; }
 div[data-testid="stTabs"] button { font-weight:700; }
 div[data-testid="stVerticalBlockBorderWrapper"] { background:linear-gradient(145deg,rgba(20,32,54,.78),rgba(12,21,38,.82)); border:1px solid var(--line); border-radius:17px; }
-.hero { padding:2rem 2.1rem; border:1px solid rgba(133,159,220,.22); border-radius:22px; background:radial-gradient(circle at 82% 12%,rgba(103,130,244,.27),transparent 32%),linear-gradient(115deg,#14243e,#10192c 65%,#12283a); margin-bottom:1.1rem; }
+.hero { padding:1.35rem 1.4rem; border:1px solid rgba(133,159,220,.22); border-radius:22px; background:radial-gradient(circle at 82% 12%,rgba(103,130,244,.27),transparent 32%),linear-gradient(115deg,#14243e,#10192c 65%,#12283a); margin-bottom:1.1rem; }
 .hero-tag { color:#8de8d3; font-size:.72rem; font-weight:800; letter-spacing:.15em; text-transform:uppercase; }
-.hero h1 { font-size:clamp(2rem,4vw,3.2rem)!important; margin:.55rem 0 .35rem; line-height:1.08; }
+.hero h1 { font-size:clamp(1.65rem,3.2vw,2.45rem)!important; margin:.55rem 0 .35rem; line-height:1.08; }
 .hero p { color:#bdc9df; font-size:1.02rem; max-width:800px; margin:0; }
 .kicker { color:#8aa8ff; font-size:.72rem; font-weight:800; letter-spacing:.14em; text-transform:uppercase; margin-bottom:.25rem; }
 .mini { color:#9eacc8; font-size:.83rem; }
@@ -313,8 +313,9 @@ if page == "Sports Board":
         st.markdown(f"**{selected_sport} · Matchup finder**")
         with st.form("sports_matchup"):
             team_a, team_b = st.columns(2)
-            first = team_a.text_input("Team / side A", value=st.session_state.get("sports_a", "Cowboys"))
-            second = team_b.text_input("Team / side B", value=st.session_state.get("sports_b", "Ravens"))
+            team_options = sport_dirs[selected_sport]
+            first = team_a.selectbox("Team / side A", team_options, index=0, key=f"team_a_{selected_sport}")
+            second = team_b.selectbox("Team / side B", team_options, index=1 if len(team_options) > 1 else 0, key=f"team_b_{selected_sport}")
             event_extra = st.text_input("Game date or event detail (optional)", placeholder="Example: Week 8 · Sunday")
             find_matchup = st.form_submit_button("Research matchup", type="primary", use_container_width=True)
         if find_matchup:
