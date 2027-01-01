@@ -1,4 +1,4 @@
-# Kalshi AI — Research Desk
+# AI Research Predictions — Research Desk
 
 A Streamlit research dashboard with Supabase Auth, row-level-secured practice records, and headline discovery. Kalshi market display, AI analysis of Kalshi data, and live trade routing are gated pending written approvals.
 
