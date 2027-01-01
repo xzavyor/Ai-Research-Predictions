@@ -49,6 +49,16 @@ class PaperTraderTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             paper_trader.settle_trade(trade_id, "YES")
 
+    def test_storage_layer_enforces_open_exposure_limit(self):
+        for index in range(4):
+            paper_trader.open_trade(f"TEST-{index}", "YES", 99, 50)
+        with self.assertRaises(ValueError):
+            paper_trader.open_trade("TEST-OVER-LIMIT", "YES", 99, 50)
+
+    def test_rejects_fractional_price(self):
+        with self.assertRaises(ValueError):
+            paper_trader.open_trade("TEST", "YES", 40.5, 1)
+
 
 if __name__ == "__main__":
     unittest.main()
