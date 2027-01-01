@@ -265,7 +265,7 @@ with st.sidebar:
     page = st.radio("WORKSPACE", pages, index=0, key="workspace_page", label_visibility="visible")
     st.divider()
     st.markdown("<span class='pill'>FREE BETA</span>", unsafe_allow_html=True)
-    st.caption("Independent news research")
+    st.caption("Sports markets · research · private workspace")
     st.caption("Signed in as")
     st.caption(user_email)
     if st.button("Sign out", use_container_width=True):
@@ -737,28 +737,91 @@ elif page == "Research History":
                 supabase_client.table("research_reports").delete().eq("id",row["id"]).eq("user_id",user_id).execute()
                 st.rerun()
 
+# ------------------------ source permissions ------------------------------
+elif page == "Sources & Permissions":
+    st.markdown("<div class='kicker'>06 / TRANSPARENCY</div>", unsafe_allow_html=True)
+    st.title("Sources & permissions")
+    st.write("Every automated source has a recorded purpose, status and use restriction. A public URL is not blanket permission to scrape, republish or train on its contents.")
+    try:
+        source_rows = supabase_client.table("agent_source_registry").select(
+            "source_key,source_name,source_url,data_type,permitted_use,attribution_required,status,terms_checked_at,notes"
+        ).order("source_name").execute().data or []
+    except Exception:
+        source_rows = []
+    if not source_rows:
+        st.info("The source registry is not available yet.")
+    for source in source_rows:
+        status = str(source.get("status") or "unknown")
+        with st.container(border=True):
+            top, badge_col = st.columns([4, 1])
+            top.markdown(f"**{source.get('source_name','Source')}**")
+            badge_col.caption(status.replace("_", " ").title())
+            st.caption(str(source.get("data_type") or ""))
+            st.write(str(source.get("permitted_use") or "No use description recorded."))
+            if source.get("attribution_required"):
+                st.caption("Attribution: " + str(source["attribution_required"]))
+            if source.get("notes"):
+                st.caption(str(source["notes"]))
+            if source.get("source_url"):
+                st.markdown(f"[Open provider terms / source]({source['source_url']})")
+            st.caption("Terms checked: " + str(source.get("terms_checked_at") or "not recorded")[:10])
+    st.markdown("---")
+    st.markdown("### Current product rules")
+    st.write("- We ingest only data from providers whose published terms support this exact app use.")
+    st.write("- Publisher content such as ESPN articles, TikTok videos and BBC feeds stays link-only until the correct commercial/API permission is documented.")
+    st.write("- Kalshi prices, contracts and order books remain disconnected pending written market-data and AI permissions plus legal review.")
+    st.write("- The Odds API normalized odds can be displayed and used for derived analysis under its published terms; raw quote snapshots remain server-side and are not offered as a public data feed.")
+    st.write("- No operator credentials are collected and no real-money bets are placed by this app.")
+
 # -------------------------------- settings -------------------------------
 elif page == "Settings":
-    st.markdown("<div class='kicker'>06 / ACCOUNT</div>", unsafe_allow_html=True)
+    st.markdown("<div class='kicker'>07 / ACCOUNT & CONNECTIVITY</div>", unsafe_allow_html=True)
     st.title("Settings")
     st.markdown("### Account")
     st.write(user_email)
-    st.markdown("### Research behavior")
-    st.write("- Research uses independent news headlines and excerpts.\n- AI summaries are optional and use the configured provider only when available.\n- Evidence coverage describes source diversity and date coverage, not accuracy.\n- No market data is sent to an AI provider.")
-    st.markdown("### Automation")
-    st.info("A GitHub Actions worker refreshes public sports-news headline feeds about every 30 minutes and publishes the cache for the Sports Board. Scheduled runs can be delayed by GitHub, and the feed may be incomplete or unavailable. Private watchlists and AI briefs are not automatically processed; no trades are placed.")
-    st.markdown("### Trading")
-    st.info("Real-money order placement and automated trading are not available. Practice positions are simulations only.")
+    st.markdown("### Activate the scheduled sports-odds collector")
+    st.write("The background worker is already deployed and scheduled. It needs one provider key before it can collect data.")
+    st.markdown("[Create a free The Odds API account](https://the-odds-api.com/)")
+    st.caption("The provider currently lists a free Starter plan with 500 credits per month. This app's collector makes one request for one market and one US region every two hours, which is approximately 360 credits in a 30-day month before retries. Provider pricing and quotas can change.")
+    st.markdown("1. Create your free API key at The Odds API.")
+    st.markdown("2. Open [Supabase Edge Function Secrets](https://supabase.com/dashboard/project/iyidgcnoytolzqhtywdl/settings/functions).")
+    st.markdown("3. Add a secret with the exact name `THE_ODDS_API_KEY` and paste the provider key as its value, then save.")
+    st.markdown("4. Return here. The scheduled worker reads the new secret automatically; no redeploy is needed.")
+    st.warning("Never paste an API key into this chat, a public GitHub file, or a public Streamlit form. The secret belongs only in Supabase Edge Function Secrets.")
+    current_status = load_agent_status()
+    a,b,c1 = st.columns(3)
+    a.metric("Collector", str(current_status.get("odds_status") or "Not configured").replace("_", " ").title())
+    b.metric("Last successful pull", format_time(current_status.get("last_odds_refresh_at")) if current_status.get("last_odds_refresh_at") else "Not yet")
+    c1.metric("Credits remaining", current_status.get("odds_requests_remaining") if current_status.get("odds_requests_remaining") is not None else "—")
+    if current_status.get("odds_error"):
+        st.caption("Collector note: " + str(current_status["odds_error"])[:400])
+    st.caption("The worker polls the provider every two hours. The website checks saved data every 60 seconds while the page is open. It is not a second-by-second real-time feed.")
+    st.markdown("### AI summaries")
+    st.write("Optional Groq summaries process only notes you author and licensed derived odds context. The AI does not open links, read publisher articles or receive Kalshi data.")
+    st.markdown("[Groq API keys](https://console.groq.com/keys)")
+    st.caption("To enable AI summaries, add `[ai]` with `groq_api_key = \"YOUR_KEY\"` to Streamlit Cloud → App → Settings → Secrets. The AI feature remains optional.")
+    st.markdown("### Jurisdiction and age")
+    st.info("This is an information and research product, not a sportsbook or prediction-market operator. It does not accept deposits, route wagers, or provide bet-slip links. Legal age and operator availability vary by state. In Arkansas, DraftKings and FanDuel sportsbook terms require users to be at least 21 and physically in the state. Do not use an operator account unless you independently meet the current age, location and eligibility rules.")
+    st.markdown("### Restricted integrations")
+    st.write("- Kalshi: disabled until written third-party market-data and AI use authorization is confirmed, and Arkansas legal status is reviewed.")
+    st.write("- TikTok: public content is link-only; automated scraping is not enabled.")
+    st.write("- ESPN and other publishers: links only until a commercial feed/API license is confirmed.")
+    st.write("- Real-money trading and automatic wagering: not available.")
     st.markdown("### Privacy")
-    st.write("Your saved topics, reports and practice positions are private to your signed-in account under Supabase Row Level Security.")
+    st.write("Your saved research notes, watchlist and practice positions are private to your signed-in account under Supabase Row Level Security. Public sports odds and derived consensus are shared product data.")
     if st.button("Export my saved research data"):
-        reports = supabase_client.table("research_reports").select("*").eq("user_id",user_id).execute().data or []
-        watch = supabase_client.table("research_watchlist").select("*").eq("user_id",user_id).execute().data or []
-        st.download_button("Download research JSON",data=json.dumps({"reports":reports,"watchlist":watch},indent=2).encode("utf-8"),file_name="my-research-export.json",mime="application/json")
+        reports = supabase_client.table("research_reports").select("*").eq("user_id", user_id).execute().data or []
+        watch = supabase_client.table("research_watchlist").select("*").eq("user_id", user_id).execute().data or []
+        st.download_button(
+            "Download research JSON",
+            data=json.dumps({"reports": reports, "watchlist": watch}, indent=2).encode("utf-8"),
+            file_name="my-research-export.json",
+            mime="application/json",
+        )
     with st.expander("Delete my account"):
         st.warning("This permanently deletes your account, saved reports, watchlist and practice history.")
         confirm_delete = st.checkbox("I understand this cannot be undone.")
-        if st.button("Permanently delete account",disabled=not confirm_delete):
+        if st.button("Permanently delete account", disabled=not confirm_delete):
             try:
                 supabase_client.rpc("delete_my_account").execute()
                 supabase_client.auth.sign_out()
