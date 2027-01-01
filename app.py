@@ -298,7 +298,8 @@ if page == "Sports Board":
         "MLB": ["Dodgers", "Yankees", "Braves", "Mets", "Phillies", "Cubs"],
         "NHL": ["Oilers", "Panthers", "Rangers", "Bruins", "Avalanche", "Maple Leafs"],
         "Soccer": ["Premier League", "Champions League", "MLS", "La Liga", "Serie A"],
-        "College": ["College Football", "College Basketball"],
+        "College Football": ["Ohio State", "Georgia", "Alabama", "Texas", "Oregon", "Michigan", "Penn State", "Notre Dame", "Clemson", "LSU", "Tennessee", "Florida State"],
+        "College Basketball": ["NCAA Men", "NCAA Women", "March Madness"],
         "Tennis": ["ATP", "WTA", "Grand Slams"],
     }
     st.markdown("#### Sports directory")
