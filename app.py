@@ -763,7 +763,12 @@ elif page == "6. AI research & controls":
         "other Kalshi data here. AI use of Kalshi Data is disabled pending Kalshi's "
         "prior written authorization."
     )
-    ai_config = st.secrets.get("ai", {})
+    ai_config = {}
+    if os.environ.get("KALSHI_AI_TEST_MODE") != "1":
+        try:
+            ai_config = st.secrets.get("ai", {})
+        except st.errors.StreamlitSecretNotFoundError:
+            ai_config = {}
     groq_api_key = ai_config.get("groq_api_key", "") if hasattr(ai_config, "get") else ""
     if not groq_api_key:
         st.info(
