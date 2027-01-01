@@ -853,6 +853,10 @@ elif page == "6. AI research & controls":
                 placeholder="Example: latest U.S. inflation report",
                 help="Enter a general news topic, not Kalshi contract text or trading data.",
             )
+            st.caption(
+                "Your topic is used only to search external news. The AI receives filtered "
+                "headlines and excerpts, not the raw topic you typed."
+            )
             run_ai = st.form_submit_button("Research this topic", type="primary")
         if run_ai:
             if not topic.strip():
