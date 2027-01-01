@@ -43,7 +43,10 @@ if os.environ.get("KALSHI_AI_TEST_MODE") == "1":
 else:
     from supabase import create_client
 
-    supabase_config = st.secrets.get("supabase", {})
+    try:
+        supabase_config = st.secrets.get("supabase", {})
+    except st.errors.StreamlitSecretNotFoundError:
+        supabase_config = {}
     supabase_url = supabase_config.get("url", "") if hasattr(supabase_config, "get") else ""
     supabase_anon_key = supabase_config.get("anon_key", "") if hasattr(supabase_config, "get") else ""
 
@@ -84,10 +87,13 @@ else:
                 st.session_state.supabase_access_token,
                 st.session_state.supabase_refresh_token,
             )
-            verified = supabase_client.auth.get_user(st.session_state.supabase_access_token)
+            verified = supabase_client.auth.get_user()
             verified_user = getattr(verified, "user", None)
-            if not verified_user:
+            active_session = supabase_client.auth.get_session()
+            if not verified_user or not active_session:
                 raise RuntimeError("The saved login session could not be verified.")
+            st.session_state.supabase_access_token = active_session.access_token
+            st.session_state.supabase_refresh_token = active_session.refresh_token
             st.session_state.account_user = {
                 "user_id": str(verified_user.id),
                 "email": verified_user.email,
