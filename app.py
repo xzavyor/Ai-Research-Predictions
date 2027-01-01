@@ -35,48 +35,107 @@ st.set_page_config(
 )
 
 
-# Free built-in account system. Passwords are PBKDF2-hashed with per-user salts.
-from account_auth import authenticate_user, create_user
+# Supabase Auth + Postgres provide persistent user accounts and private practice records.
+if os.environ.get("KALSHI_AI_TEST_MODE") == "1":
+    supabase_client = None
+    user_id = "test-user"
+    user_email = "test@example.com"
+else:
+    from supabase import create_client
 
-if "account_user" not in st.session_state:
-    st.session_state.account_user = None
+    supabase_config = st.secrets.get("supabase", {})
+    supabase_url = supabase_config.get("url", "") if hasattr(supabase_config, "get") else ""
+    supabase_anon_key = supabase_config.get("anon_key", "") if hasattr(supabase_config, "get") else ""
 
-if st.session_state.account_user is None:
-    st.title("Welcome to Kalshi AI")
-    st.write("Create a free account or sign in to open your private practice workspace.")
-    login_tab, register_tab = st.tabs(["Sign in", "Create account"])
-    with login_tab:
-        with st.form("account_login"):
-            login_email = st.text_input("Email address", key="login_email")
-            login_password = st.text_input("Password", type="password", key="login_password")
-            login_submit = st.form_submit_button("Sign in", type="primary", use_container_width=True)
-        if login_submit:
-            account = authenticate_user(login_email, login_password)
-            if account:
-                st.session_state.account_user = account
-                st.rerun()
-            st.error("Email or password is incorrect.")
-    with register_tab:
-        with st.form("account_register"):
-            register_email = st.text_input("Email address", key="register_email")
-            register_password = st.text_input("Create password (12+ characters)", type="password", key="register_password")
-            confirm_password = st.text_input("Confirm password", type="password", key="confirm_password")
-            register_submit = st.form_submit_button("Create free account", type="primary", use_container_width=True)
-        if register_submit:
-            if register_password != confirm_password:
-                st.error("The passwords do not match.")
-            else:
+    if not supabase_url or not supabase_anon_key:
+        st.title("Kalshi AI is setting up secure accounts")
+        st.info(
+            "The site owner must create a free Supabase project and add its URL and "
+            "publishable key in Streamlit Cloud Secrets before account access opens."
+        )
+        st.stop()
+
+    supabase_client = create_client(supabase_url, supabase_anon_key)
+    if "account_user" not in st.session_state:
+        st.session_state.account_user = None
+
+    # Rehydrate the session from this browser's Streamlit session state.
+    if st.session_state.account_user and st.session_state.get("supabase_access_token"):
+        try:
+            supabase_client.auth.set_session(
+                st.session_state.supabase_access_token,
+                st.session_state.supabase_refresh_token,
+            )
+            verified = supabase_client.auth.get_user(st.session_state.supabase_access_token)
+            verified_user = getattr(verified, "user", None)
+            if not verified_user:
+                raise RuntimeError("The saved login session could not be verified.")
+            st.session_state.account_user = {
+                "user_id": str(verified_user.id),
+                "email": verified_user.email,
+            }
+        except Exception:
+            st.session_state.account_user = None
+            st.session_state.pop("supabase_access_token", None)
+            st.session_state.pop("supabase_refresh_token", None)
+
+    if not st.session_state.account_user:
+        st.title("Welcome to Kalshi AI")
+        st.write("Create a free account or sign in to your private workspace.")
+        sign_in_tab, create_tab = st.tabs(["Sign in", "Create account"])
+        with sign_in_tab:
+            with st.form("supabase_sign_in"):
+                email = st.text_input("Email address", key="signin_email")
+                password = st.text_input("Password", type="password", key="signin_password")
+                submitted = st.form_submit_button("Sign in", type="primary", use_container_width=True)
+            if submitted:
                 try:
-                    st.session_state.account_user = create_user(register_email, register_password)
-                    st.rerun()
-                except ValueError as error:
-                    st.error(str(error))
-    st.caption("Practice trading only. No real-money orders are placed.")
-    st.warning("Early access: accounts use the app's local SQLite storage. Do not reuse a password from another service. Email verification, password recovery, and production-grade multi-server storage are not yet available.")
-    st.stop()
+                    result = supabase_client.auth.sign_in_with_password(
+                        {"email": email.strip(), "password": password}
+                    )
+                    if result.session and result.user:
+                        st.session_state.account_user = {
+                            "user_id": str(result.user.id), "email": result.user.email
+                        }
+                        st.session_state.supabase_access_token = result.session.access_token
+                        st.session_state.supabase_refresh_token = result.session.refresh_token
+                        st.rerun()
+                    st.error("Sign-in needs a verified account. Check your email confirmation.")
+                except Exception:
+                    st.error("Sign-in failed. Check your email and password.")
+        with create_tab:
+            with st.form("supabase_create_account"):
+                new_email = st.text_input("Email address", key="register_email")
+                new_password = st.text_input("Password (12+ characters)", type="password", key="register_password")
+                confirm_password = st.text_input("Confirm password", type="password", key="register_confirm")
+                create_submitted = st.form_submit_button(
+                    "Create free account", type="primary", use_container_width=True
+                )
+            if create_submitted:
+                if len(new_password) < 12:
+                    st.error("Use a password with at least 12 characters.")
+                elif new_password != confirm_password:
+                    st.error("The passwords do not match.")
+                else:
+                    try:
+                        result = supabase_client.auth.sign_up(
+                            {"email": new_email.strip(), "password": new_password}
+                        )
+                        if result.session and result.user:
+                            st.session_state.account_user = {
+                                "user_id": str(result.user.id), "email": result.user.email
+                            }
+                            st.session_state.supabase_access_token = result.session.access_token
+                            st.session_state.supabase_refresh_token = result.session.refresh_token
+                            st.rerun()
+                        st.success("Account created. Check your email to confirm it, then sign in.")
+                    except Exception:
+                        st.error("Account creation failed. Check the email address.")
+        st.caption("Practice only. Live trading is not enabled.")
+        st.stop()
 
-user_id = st.session_state.account_user["user_id"]
-user_email = st.session_state.account_user["email"]
+    user_id = st.session_state.account_user["user_id"]
+    user_email = st.session_state.account_user["email"]
 
 st.markdown(
     """
@@ -153,8 +212,8 @@ def market_activity(market):
     return 0.0
 
 
-def trades_frame(user_id):
-    rows = get_trades(user_id)
+def trades_frame(user_id, client=None):
+    rows = get_trades(user_id, client=client)
     columns = [
         "id", "ticker", "side", "entry_price", "contracts",
         "status", "result", "created_at",
@@ -312,6 +371,8 @@ with st.sidebar:
     st.caption(f"Signed in as {user_email}")
     if st.button("Sign out"):
         st.session_state.account_user = None
+        st.session_state.pop("supabase_access_token", None)
+        st.session_state.pop("supabase_refresh_token", None)
         st.rerun()
 
 if refresh_clicked:
@@ -321,11 +382,23 @@ if refresh_clicked:
 
 render_hero()
 
-try:
+# Third-party display of Kalshi data and AI processing of Kalshi data require
+# written data-license/AI authorization. Keep production market data off until approved.
+if os.environ.get("KALSHI_AI_TEST_MODE") == "1":
     data = load_market_data()
-    raw_markets = data["markets"]
-    markets = analyze_markets(raw_markets)
-    load_error = ""
+else:
+    data = {
+        "markets": [],
+        "markets_loaded": 0,
+        "orderbooks_checked": 0,
+        "markets_with_quotes": 0,
+        "list_quote_markets": 0,
+        "orderbook_error": "",
+        "refreshed_at": "",
+    }
+raw_markets = data["markets"]
+markets = analyze_markets(raw_markets)
+load_error = ""
 except Exception as error:
     data = {
         "markets_loaded": 0,
@@ -720,7 +793,7 @@ elif page == "2. Practice trades":
         "and does not use real money."
     )
 
-    current_trades = get_trades(user_id)
+    current_trades = get_trades(user_id, client=supabase_client)
     exposure = calculate_exposure(current_trades)
     available = get_available_balance(current_trades)
     remaining_exposure = max(0, MAX_EXPOSURE_CENTS - exposure)
@@ -775,10 +848,10 @@ elif page == "2. Practice trades":
         cost_columns[2].metric("Estimated practice cost", money(estimated_cost))
 
         if st.button("Open simulated position", type="primary", use_container_width=True):
-            allowed, reason = check_trade(price, int(contracts), get_trades(user_id))
+            allowed, reason = check_trade(price, int(contracts), get_trades(user_id, client=supabase_client))
             if allowed:
                 try:
-                    trade_id = open_trade(ticker, side, price, int(contracts), user_id=user_id)
+                    trade_id = open_trade(ticker, side, price, int(contracts), user_id=user_id, client=supabase_client)
                     st.success(f"Practice position #{trade_id} was saved.")
                     st.rerun()
                 except ValueError as error:
@@ -788,7 +861,7 @@ elif page == "2. Practice trades":
 
     st.divider()
     st.subheader("Your positions")
-    df = trades_frame(user_id)
+    df = trades_frame(user_id, client=supabase_client)
     if df.empty:
         st.info("No practice positions yet. Open one above to start tracking a simulation.")
     else:
@@ -832,7 +905,7 @@ elif page == "2. Practice trades":
             verified = st.checkbox("I checked the official result on Kalshi.")
             if st.button("Save settlement result", disabled=not verified):
                 try:
-                    result = settle_trade(int(selected_trade_id), outcome, user_id=user_id)
+                    result = settle_trade(int(selected_trade_id), outcome, user_id=user_id, client=supabase_client)
                     st.success(f"Position settled. Simulated profit/loss: {money(result)}")
                     st.rerun()
                 except ValueError as error:
