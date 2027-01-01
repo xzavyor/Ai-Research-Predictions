@@ -1,4 +1,4 @@
-# $0 Supabase and AI setup for Kalshi AI
+# $0 Supabase and AI setup for AI Research Predictions
 
 This setup keeps the early beta on free tiers. Do not select a paid plan, add a billing upgrade, or share keys in chat.
 
@@ -40,7 +40,7 @@ Official docs: [Supabase Auth redirect URLs](https://supabase.com/docs/guides/au
 ## 4. Connect Supabase to Streamlit
 
 1. Open [Streamlit Community Cloud](https://share.streamlit.io/).
-2. Open the Kalshi AI app's Settings → Secrets.
+2. Open the AI Research Predictions app's Settings → Secrets.
 3. Add this TOML, replacing the placeholders:
 
    ```toml
