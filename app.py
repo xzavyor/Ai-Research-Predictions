@@ -447,6 +447,10 @@ with st.sidebar:
     st.caption("Live Kalshi market refresh is disabled while approval is pending.")
     st.caption(f"Signed in as {user_email}")
     if st.button("Sign out"):
+        try:
+            supabase_client.auth.sign_out()
+        except Exception:
+            pass
         st.session_state.account_user = None
         st.session_state.pop("supabase_access_token", None)
         st.session_state.pop("supabase_refresh_token", None)
@@ -535,12 +539,25 @@ if page == "1. Find markets":
         "permissions are approved. Live market data is intentionally unavailable in this beta."
     )
 
-    metric_columns = st.columns(4)
-    metric_columns[0].metric("Open markets loaded", f"{data['markets_loaded']:,}")
-    metric_columns[1].metric("Two-sided quotes", f"{len(markets):,}")
-    metric_columns[2].metric("Order books checked", f"{data['orderbooks_checked']:,}")
-    metric_columns[3].metric("Top rows shown", f"{min(10, len(markets)):,}")
-    st.caption(f"Last refresh: {refresh_time}")
+    if os.environ.get("KALSHI_AI_TEST_MODE") == "1":
+        metric_columns = st.columns(4)
+        metric_columns[0].metric("Open markets loaded", f"{data['markets_loaded']:,}")
+        metric_columns[1].metric("Two-sided quotes", f"{len(markets):,}")
+        metric_columns[2].metric("Order books checked", f"{data['orderbooks_checked']:,}")
+        metric_columns[3].metric("Top rows shown", f"{min(10, len(markets)):,}")
+        st.caption(f"Last refresh: {refresh_time}")
+    else:
+        st.info(
+            "Market listings and quotes are hidden while the Kalshi ISV and data-license "
+            "approval process is pending. This page will activate only after written approval."
+        )
+        st.markdown(
+            "**Activation checklist**\n"
+            "- Kalshi ISV / technology-vendor approval\n"
+            "- Data license for the specific data fields shown\n"
+            "- Written AI/ML permission before any market data enters an AI model\n"
+            "- Reviewed risk controls and authorized order-routing design"
+        )
 
     if data.get("orderbook_error"):
         st.warning(
@@ -1218,16 +1235,16 @@ elif page == "7. How to use":
     st.write("You do not need to know trading terminology to explore this dashboard.")
 
     with st.container(border=True):
-        st.subheader("1 · Explore the market scanner")
+        st.subheader("1 · Market access (approval pending)")
         st.write(
-            "Search for an event by name or ticker. Choose a row to see its YES bid, "
-            "YES ask, midpoint, spread, recent activity and available market rules."
+            "Live Kalshi listings, prices, contract rules and order-book views remain "
+            "hidden until the required ISV and data-license approvals are granted."
         )
     with st.container(border=True):
         st.subheader("2 · Understand the research score")
         st.write(
-            "The score compares observable market conditions in the current scan. "
-            "It is a sorting aid, not an estimate that an event will happen."
+            "The existing ranking logic is descriptive only. It does not estimate "
+            "the chance an event will happen and is not currently shown on live markets."
         )
         st.dataframe(
             pd.DataFrame({
@@ -1253,8 +1270,8 @@ elif page == "7. How to use":
     with st.container(border=True):
         st.subheader("4 · Practice with paper trading")
         st.write(
-            "Choose a market, select YES or NO, set a small contract count and open "
-            "a simulated position. The app records an estimated entry cost only."
+            "Enter an event label, a hypothetical price, YES or NO, and a small "
+            "contract count. The app records a simulation only; no Kalshi order is sent."
         )
     with st.container(border=True):
         st.subheader("5 · Review performance")
@@ -1268,7 +1285,7 @@ elif page == "7. How to use":
     st.subheader("Important limitations")
     st.markdown(
         """
-        - **No real trading:** the app has no trading key, no order-entry function and no connection to a personal Kalshi account.
+        - **No real trading:** the app has no user trading keys, no order-entry function and no connection to personal Kalshi accounts.
         - **AI limits:** the optional AI assistant summarizes independent news only. It does not evaluate Kalshi data, provide betting picks, or place trades.
         - **Market access:** live Kalshi data is disabled pending written data-license and ISV approvals.
         - **Fees are not modeled:** simulated outcomes do not include exchange fees, slippage or whether an actual order would have filled.
