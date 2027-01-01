@@ -55,15 +55,27 @@ def get_market(market_ticker):
     return _get_json(url).get("market", {})
 
 
-def get_market_history(market_ticker, limit=500, period_interval=60):
-    """Fetch candlesticks using the market's actual series ticker."""
+def get_market_history(market_ticker, start_ts=None, end_ts=None, period_interval=60):
+    """Fetch market candlesticks for a valid time range (timestamps are Unix seconds)."""
+    if period_interval not in (1, 60, 1440):
+        raise ValueError("period_interval must be 1, 60, or 1440 minutes")
+    end_ts = int(end_ts if end_ts is not None else time.time())
+    default_span = 7 * 24 * 60 * 60
+    start_ts = int(start_ts if start_ts is not None else end_ts - default_span)
+    if start_ts >= end_ts:
+        raise ValueError("start_ts must be earlier than end_ts")
+    periods = (end_ts - start_ts) / (period_interval * 60)
+    if periods > 5000:
+        raise ValueError("Requested range exceeds Kalshi's 5,000-candle limit")
+
     market = get_market(market_ticker)
     series_ticker = market.get("series_ticker")
     if not series_ticker:
         raise ValueError(f"No series ticker available for {market_ticker}")
     url = f"{BASE_URL}/series/{series_ticker}/markets/{market_ticker}/candlesticks"
     params = {
-        "limit": min(max(int(limit), 1), 1000),
-        "period_interval": int(period_interval),
+        "start_ts": start_ts,
+        "end_ts": end_ts,
+        "period_interval": period_interval,
     }
     return _get_json(url, params=params)
