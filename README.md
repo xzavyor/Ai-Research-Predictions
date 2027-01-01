@@ -1,90 +1,66 @@
-# AI Research Predictions — Research Desk
+# AI Research Predictions
 
-A Streamlit research dashboard with Supabase Auth, row-level-secured practice records, and headline discovery. Kalshi market display, AI analysis of Kalshi data, and live trade routing are gated pending written approvals.
+A clean, evidence-first research workspace built with Streamlit and Supabase.
 
-## Current capabilities
+## Product experience
 
-- Supabase Auth provides email/password registration, email confirmation, sign-in, password reset, and self-service account deletion.
-- Supabase Postgres stores practice positions; row-level security isolates each user's records.
-- Users can export their practice history as CSV and manually enter simulated positions while live Kalshi feeds are gated.
-- External Google News RSS headline discovery is available.
-- Optional AI research summarizes independent news headlines and excerpts with source-index citations. It does not receive Kalshi market data.
-- Existing live-market scanner, quote ranking, contract calculator, and Kalshi data functions remain in the codebase but are not exposed to public users until Kalshi approvals are obtained.
-- No real-money orders are placed. No autonomous live trading is enabled.
+- **Overview** — a calm command center with one obvious starting point: ask a question.
+- **Discover** — search current independent news coverage and inspect publisher, date, excerpt, and original link.
+- **Research Lab** — create a source-backed brief that separates reported information from unknowns. Optional AI summaries use independent news only.
+- **My Watchlist** — save topics privately and return to them later.
+- **Practice Portfolio** — learn with simulated positions and conservative limits; no real-money orders.
+- **Research History** — save and revisit private research reports.
+- **Settings** — account, privacy, and feature status.
 
-## Accounts and persistent practice records
+## What a “prediction” means here
 
-Hosted sign-in uses Supabase Auth, and simulated positions are stored in Supabase Postgres. The application uses only the publishable key (`sb_publishable_...`); never put a secret key (`sb_secret_...`) or legacy `service_role` key in the app. The SQL schema enables Row Level Security so each user can only read, insert, and settle their own practice positions.
+The product helps users research possible outcomes. It does **not** claim to have calibrated probabilities, guaranteed profitable picks, or a proven win rate. Evidence coverage is a simple measure of how many publisher domains and dated headlines were found; it is not a measure of truth or accuracy. Users should open original reporting, verify primary sources, compare disagreement, and record what would change their view.
 
-Create a free Supabase project, obtain its Project URL and publishable key from the Connect dialog or Settings → API Keys, run `supabase/schema.sql` in its SQL Editor, then set the Supabase Auth Site URL to your Streamlit app URL and add that URL to Auth → URL Configuration → Redirect URLs. Then add to Streamlit Community Cloud → app → Settings → Secrets:
+## Stack and free-beta setup
 
-       [supabase]
-       url = "https://YOUR-PROJECT.supabase.co"
-       publishable_key = "sb_publishable_YOUR_KEY"
-       app_url = "https://kalshi-ai-dashboard-mnrvatzzoikgdgktpvbgsl.streamlit.app"
+- Python 3.11+, Streamlit, pandas
+- Supabase Auth and Postgres with Row Level Security
+- Google News RSS for headline discovery
+- Optional Groq Free API for summarizing independent news only
 
-Supabase currently lists a Free plan with 50,000 monthly active users and 500 MB of database storage. Free projects can pause after one week of inactivity and the Free plan has no automatic backups. The default email sender is limited to 2 emails per hour; public sign-up and password reset at scale require configured SMTP. This is an early beta tier, not a reliable always-on production setup. Check the current limits before launch.
+Apply `supabase/schema.sql` in the connected Supabase project's SQL Editor. The schema creates private practice positions, a private watchlist, research report history, and usage counters. Each user-owned table has RLS policies. The application uses only the Supabase publishable key.
 
-## Kalshi demo/live connections
+Streamlit Community Cloud → app → Settings → Secrets:
 
-No user Kalshi API keys are collected or stored. Demo account connections and real-money trading are not available in this public multi-user version. If other people will trade through the product, Kalshi's current guidance requires the ISV/technology-vendor route rather than collecting individual users' API keys. See the approval gate below.
+```toml
+[supabase]
+url = "https://YOUR-PROJECT.supabase.co"
+publishable_key = "sb_publishable_YOUR_KEY"
+app_url = "https://YOUR-STREAMLIT-APP.streamlit.app"
 
-## Optional AI research setup
+# Optional. Leave this section out to use the source-based research outline.
+[ai]
+groq_api_key = "YOUR_GROQ_FREE_TIER_API_KEY"
+```
 
-The AI research desk uses Groq's OpenAI-compatible API to summarize only external Google News RSS titles and excerpts. The default model is `openai/gpt-oss-20b`. In Streamlit Cloud Secrets, optionally add:
+Never place a Supabase secret/service-role key or provider key in GitHub or in chat. Configure Supabase Auth Site URL and Redirect URLs to match the Streamlit app. The optional AI key is not required for headline search, watchlists, report storage, or practice mode.
 
-       [ai]
-       groq_api_key = "YOUR_GROQ_FREE_TIER_API_KEY"
+## Automation status
 
-Use the Free tier only; do not upgrade to a paid plan. Groq's current published Free-plan rate table lists 100 requests/day and 8,000 tokens/minute for this model. The app applies a shared cap of 80 requests/day, plus per-user limits of 5 per day and 1 per minute. Provider limits can change, so check the account's live limits page. If no key is configured, the AI research feature stays unavailable; market scanning and practice mode remain separate.
+The free beta performs research when a user requests it. It does not run unattended scheduled refreshes yet. A future scheduler can refresh saved topics, but it must use provider quotas, source freshness checks, duplicate detection, and an audit trail. It must not place trades.
 
-## Safety, permissions, and current limits
+## Kalshi and real-money restrictions
 
-**No real-money trading.** This public beta has no enabled production market feed, no user Kalshi credentials, and no order submission/cancellation method. No customer funds are held by this application. Any future authorized integration must leave funds in the user's Kalshi account.
+The public version does not connect to a user's Kalshi account, display live Kalshi market data, or place orders. Kalshi market-data AI use and third-party trading require the relevant written permissions and product approvals. The current AI research path filters for independent news and must never receive Kalshi market data, contract rules, prices, order books, or account data.
 
-**AI/data permission gate.** Kalshi's published Data Terms prohibit using Kalshi Data with AI/ML without prior written authorization. The optional AI assistant only summarizes independently retrieved news headlines and excerpts; never send Kalshi prices, order books, contract text or account data to it. Market-data-based AI remains disabled until Kalshi gives written permission.
+All practice positions are simulated. Limits are enforced in Postgres: $1,000 starting practice balance, $50 per position, $200 total open exposure, and 50 contracts maximum. Simulated results exclude fees, slippage, and fill constraints.
 
-Research summaries are not calibrated probabilities or recommendations. The contract calculator is a scenario tool, not a signal to buy either side; it excludes fees and slippage. News results are headline discovery, not verified evidence. Simulated P/L excludes fees, slippage, and real-world fill constraints.
+## Privacy and beta limitations
 
-Paper positions are stored in Supabase Postgres with row-level security. Supabase Free is suitable only for an early beta: projects may pause after seven days of inactivity and do not include automatic database backups.
-
-## Run locally
-
-Requires Python 3.10 or newer.
-
-    python -m venv .venv
-    # macOS/Linux:
-    source .venv/bin/activate
-    # Windows PowerShell:
-    # .venv\\Scripts\\Activate.ps1
-    pip install -r requirements.txt
-    streamlit run app.py
-
-The optional AI assistant requires a Groq API key. Market feeds and account connections remain disabled pending Kalshi approvals.
-
-## Policies to complete before public launch
-
-Draft templates are in `docs/PRIVACY_POLICY_TEMPLATE.md` and `docs/TERMS_OF_USE_TEMPLATE.md`. They contain placeholders and are not ready to publish. Complete the operator identity and support details and have qualified counsel review them before accepting public users.
-
-## Product architecture
-
-The intended longer-term architecture, data boundaries, launch gates, and user risk controls are documented in `docs/PRODUCT_ARCHITECTURE.md`. These plans do not grant permission to access Kalshi data or execute orders.
+User-owned reports, watchlist topics, and practice positions are protected with Supabase RLS. Supabase Free projects can pause after inactivity and do not include automatic backups. Provider quotas and terms can change. The privacy and terms templates in `docs/` need operator details and legal review before public launch.
 
 ## Tests
 
-    python -m compileall -q .
-    python -m unittest discover -s tests -v
+```bash
+python -m compileall -q .
+python -m unittest discover -s tests -v
+```
 
-## Deploy
+## Deployment
 
-Deploy this repository with Streamlit Community Cloud and set the main file to `app.py`. Add demo credentials only through the app's Secrets settings, never through repository files.
-
-## Kalshi integration approval gate
-
-This application is not currently authorized to offer Kalshi trading to other users. Kalshi's current Build on Kalshi guidance says products through which other people trade must apply through its Independent Software Vendor route, and must not collect users' personal API keys. Displaying Kalshi data to users or building products on that data requires a data license. Kalshi's Data Terms explicitly prohibit using Kalshi Data with AI/ML without prior written authorization. Production market feeds, AI analysis of Kalshi data, and order routing are therefore disabled until the required agreements and approvals are received in writing.
-
-Contact institutional@kalshi.com for the ISV/Technology Service Vendor application and data-license route. A draft request is available in `docs/KALSHI_PARTNER_REQUEST.md`; review and send it yourself. Ask Kalshi to confirm in writing whether and how an AI system may use market data.
-
-## Risk controls for any future authorized trading
-
-Before live execution, implement per-user order limits, maximum exposure, daily loss limits, stale-quote and price-collar checks, duplicate-order idempotency, order/fill reconciliation, emergency stop, audit logs, and explicit user authorization. Never represent the product as guaranteeing profit or preventing loss.
+Deploy this repository on Streamlit Community Cloud with `app.py` as the entry point. Add the Supabase settings as Streamlit Secrets. Add the optional AI key only if desired and only through Secrets.
