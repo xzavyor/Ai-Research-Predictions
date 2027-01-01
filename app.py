@@ -63,16 +63,40 @@ if os.environ.get("KALSHI_AI_TEST_MODE") == "1":
 else:
     from supabase import create_client
     try:
-        supabase_config = st.secrets.get("supabase", {})
+        streamlit_secrets = st.secrets
+        supabase_config = streamlit_secrets.get("supabase", {})
     except st.errors.StreamlitSecretNotFoundError:
+        streamlit_secrets = {}
         supabase_config = {}
-    supabase_url = supabase_config.get("url", "") if hasattr(supabase_config, "get") else ""
-    supabase_key = ""
-    if hasattr(supabase_config, "get"):
-        supabase_key = supabase_config.get("publishable_key", "") or supabase_config.get("anon_key", "")
+
+    if not hasattr(supabase_config, "get"):
+        supabase_config = {}
+
+    # Accept the documented nested format and the top-level format used in
+    # Streamlit Cloud Secrets. Only a publishable/legacy anon key is accepted.
+    supabase_url = (
+        supabase_config.get("url", "")
+        or streamlit_secrets.get("SUPABASE_URL", "")
+        or streamlit_secrets.get("supabase_url", "")
+    )
+    supabase_key = (
+        supabase_config.get("publishable_key", "")
+        or supabase_config.get("anon_key", "")
+        or streamlit_secrets.get("SUPABASE_KEY", "")
+        or streamlit_secrets.get("SUPABASE_PUBLISHABLE_KEY", "")
+        or streamlit_secrets.get("SUPABASE_ANON_KEY", "")
+    )
+    supabase_url = str(supabase_url or "").strip()
+    supabase_key = str(supabase_key or "").strip()
+    supabase_app_url = (
+        supabase_config.get("app_url", "")
+        or streamlit_secrets.get("APP_URL", "")
+        or os.environ.get("APP_URL", "")
+        or "https://kalshi-ai-dashboard-mnrvatzzoikgdgktpvbgsl.streamlit.app"
+    )
     if not supabase_url or not supabase_key:
         st.markdown("<div class='hero'><div class='hero-tag'>Your independent research workspace</div><h1>AI Research Predictions</h1><p>A calmer, clearer way to investigate events, compare evidence and learn from your research.</p></div>", unsafe_allow_html=True)
-        st.error("Secure account setup is not finished. The site owner needs to add the Supabase project URL and publishable key in Streamlit Cloud → Settings → Secrets.")
+        st.error("Secure account setup is not finished. Add SUPABASE_URL and SUPABASE_KEY (a publishable key) in Streamlit Cloud → App → Settings → Secrets. The nested [supabase] format is also supported.")
         st.stop()
     supabase_client = create_client(supabase_url, supabase_key)
     if "account_user" not in st.session_state:
@@ -138,7 +162,7 @@ else:
                     reset = st.form_submit_button("Send password reset link")
                 if reset:
                     try:
-                        app_url = supabase_config.get("app_url", "https://kalshi-ai-dashboard-mnrvatzzoikgdgktpvbgsl.streamlit.app")
+                        app_url = supabase_app_url
                         supabase_client.auth.reset_password_for_email(reset_email.strip(), {"redirect_to": app_url})
                         st.session_state.password_reset_pending = True
                     except Exception:
@@ -157,7 +181,7 @@ else:
                         st.error("Passwords do not match.")
                     else:
                         try:
-                            app_url = supabase_config.get("app_url", "https://kalshi-ai-dashboard-mnrvatzzoikgdgktpvbgsl.streamlit.app")
+                            app_url = supabase_app_url
                             result = supabase_client.auth.sign_up({"email": new_email.strip(), "password": new_password, "options": {"email_redirect_to": app_url}})
                             if result.session and result.user:
                                 st.session_state.account_user = {"user_id": str(result.user.id), "email": result.user.email}
