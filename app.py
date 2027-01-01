@@ -377,6 +377,7 @@ elif page == "Discover":
         if st.button("Investigate this topic in Research Lab", type="primary"):
             st.session_state.research_question = st.session_state.discover_topic
             st.session_state.research_articles = articles
+            st.session_state.run_research_now = True
             st.session_state.nav_target = "Research Lab"
             st.rerun()
     else:
@@ -496,6 +497,7 @@ elif page == "My Watchlist":
             left.caption("Added "+row["created_at"][:10])
             if right.button("Research",key=f"research_{row['id']}"):
                 st.session_state.research_question = row["question"]
+                st.session_state.run_research_now = True
                 st.session_state.nav_target = "Research Lab"
                 st.rerun()
             if right.button("Remove",key=f"remove_{row['id']}"):
