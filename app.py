@@ -85,28 +85,37 @@ else:
         st.session_state.account_user = None
 
     # Token-hash callbacks do not depend on a PKCE verifier stored in the
-    # browser session that initiated signup. This is more reliable when an
-    # email app opens the confirmation link in a separate browser context.
+    # browser session that initiated signup. Wait for an explicit button press
+    # before consuming the one-time token so email security scanners cannot
+    # use it just by previewing the message.
     token_hash = st.query_params.get("token_hash")
     callback_type = st.query_params.get("type")
     if token_hash and callback_type in ("email", "recovery"):
-        try:
-            result = supabase_client.auth.verify_otp({
-                "token_hash": token_hash,
-                "type": callback_type,
-            })
-            if result.session and result.user:
-                st.session_state.account_user = {"user_id": str(result.user.id), "email": result.user.email}
-                st.session_state.supabase_access_token = result.session.access_token
-                st.session_state.supabase_refresh_token = result.session.refresh_token
-                if callback_type == "recovery":
-                    st.session_state.password_reset_mode = True
-            else:
+        st.markdown(
+            "<div class='hero'><div class='hero-tag'>SECURE ACCOUNT VERIFICATION</div>"
+            "<h1>Finish signing in</h1><p>Confirm this one-time email link to activate your account.</p></div>",
+            unsafe_allow_html=True,
+        )
+        st.info("Tap the button below to confirm your email and open your private workspace.")
+        if st.button("Confirm email and sign in", type="primary", use_container_width=True):
+            try:
+                result = supabase_client.auth.verify_otp({
+                    "token_hash": token_hash,
+                    "type": callback_type,
+                })
+                if result.session and result.user:
+                    st.session_state.account_user = {"user_id": str(result.user.id), "email": result.user.email}
+                    st.session_state.supabase_access_token = result.session.access_token
+                    st.session_state.supabase_refresh_token = result.session.refresh_token
+                    if callback_type == "recovery":
+                        st.session_state.password_reset_mode = True
+                    st.query_params.clear()
+                    st.rerun()
                 st.error("The email link could not start a session. Request a new link.")
-            st.query_params.clear()
-        except Exception:
-            st.query_params.clear()
-            st.error("That email link is invalid or expired. Request a new one.")
+            except Exception:
+                st.query_params.clear()
+                st.error("That email link is invalid or expired. Request a new one.")
+        st.stop()
 
     # Keep PKCE code exchange available for existing confirmation links and
     # other Supabase auth flows that still return ?code=...
