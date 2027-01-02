@@ -906,7 +906,7 @@ elif page == "Overview":
             if st.button("Explore sources", use_container_width=True):
                 st.session_state.nav_target = "Discover"
                 st.rerun()
-    st.info("Accounts are reserved for personal features such as saved research, private watchlists, practice history, newsletters, valuations and time tracking.")
+    st.info("Public sports research never requires an account. Private saved data stays protected; planned personal modules such as newsletters, valuations, time tracking and data collection will be account-only.")
 
 # ------------------------------- discover --------------------------------
 elif page == "Discover":
