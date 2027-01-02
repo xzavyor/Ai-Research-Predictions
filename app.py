@@ -149,69 +149,17 @@ else:
             st.session_state.pop("supabase_access_token", None)
             st.session_state.pop("supabase_refresh_token", None)
 
-    if not st.session_state.account_user:
-        st.markdown("<div class='hero'><div class='hero-tag'>Independent research · made simple</div><h1>Think clearly. Research deeply.</h1><p>One place to explore a question, compare reporting, and build a record of what the evidence actually says.</p></div>", unsafe_allow_html=True)
-        left, right = st.columns([1.05, .95], gap="large")
-        with left:
-            st.subheader("A better way to research")
-            st.markdown("- **Discover** topics worth investigating\n- **Compare** independent reporting and source dates\n- **Understand** what is known, disputed and still unclear\n- **Track** your own research history privately")
-            st.caption("Free beta · Private accounts · Simulated practice only")
-        with right:
-            signin, signup = st.tabs(["Sign in", "Create account"])
-            with signin:
-                with st.form("signin"):
-                    email = st.text_input("Email address")
-                    password = st.text_input("Password", type="password")
-                    go = st.form_submit_button("Sign in", type="primary", use_container_width=True)
-                if go:
-                    try:
-                        result = supabase_client.auth.sign_in_with_password({"email": email.strip(), "password": password})
-                        if result.session and result.user:
-                            st.session_state.account_user = {"user_id": str(result.user.id), "email": result.user.email}
-                            st.session_state.supabase_access_token = result.session.access_token
-                            st.session_state.supabase_refresh_token = result.session.refresh_token
-                            st.rerun()
-                        st.error("Check your email confirmation and try again.")
-                    except Exception:
-                        st.error("Sign-in failed. Check your email and password.")
-                with st.form("reset_request"):
-                    reset_email = st.text_input("Email for password reset")
-                    reset = st.form_submit_button("Send password reset link")
-                if reset:
-                    try:
-                        app_url = supabase_app_url
-                        supabase_client.auth.reset_password_for_email(reset_email.strip(), {"redirect_to": app_url})
-                        st.session_state.password_reset_pending = True
-                    except Exception:
-                        pass
-                    st.success("If that account exists, a reset link has been sent.")
-            with signup:
-                with st.form("signup"):
-                    new_email = st.text_input("Email address", key="new_email")
-                    new_password = st.text_input("Password (12+ characters)", type="password", key="new_password")
-                    confirm = st.text_input("Confirm password", type="password")
-                    create = st.form_submit_button("Create free account", type="primary", use_container_width=True)
-                if create:
-                    if len(new_password) < 12:
-                        st.error("Use at least 12 characters.")
-                    elif new_password != confirm:
-                        st.error("Passwords do not match.")
-                    else:
-                        try:
-                            app_url = supabase_app_url
-                            result = supabase_client.auth.sign_up({"email": new_email.strip(), "password": new_password, "options": {"email_redirect_to": app_url}})
-                            if result.session and result.user:
-                                st.session_state.account_user = {"user_id": str(result.user.id), "email": result.user.email}
-                                st.session_state.supabase_access_token = result.session.access_token
-                                st.session_state.supabase_refresh_token = result.session.refresh_token
-                                st.rerun()
-                            st.success("Account created. Check your inbox to confirm your email, then sign in.")
-                        except Exception:
-                            st.error("Account creation failed. Check the email address.")
-        st.stop()
-
-    user_id = st.session_state.account_user["user_id"]
-    user_email = st.session_state.account_user["email"]
+    # Public research is the default. Accounts are used only for private workspace features.
+    is_signed_in = (
+        os.environ.get("KALSHI_AI_TEST_MODE") == "1"
+        or bool(st.session_state.account_user)
+    )
+    if st.session_state.account_user:
+        user_id = st.session_state.account_user["user_id"]
+        user_email = st.session_state.account_user["email"]
+    elif os.environ.get("KALSHI_AI_TEST_MODE") != "1":
+        user_id = None
+        user_email = None
     if st.session_state.get("password_reset_mode"):
         st.title("Set a new password")
         with st.form("finish_reset"):
@@ -230,6 +178,78 @@ else:
                 except Exception:
                     st.error("Could not update the password. Request a fresh reset link.")
         st.stop()
+
+def render_account_page():
+    st.markdown("<div class='hero'><div class='hero-tag'>YOUR PRIVATE WORKSPACE</div><h1>Sign in when you need your own tools.</h1><p>Sports markets, public forecasts, market comparisons and research browsing stay open to everyone. An account is for private saved data and personal tools.</p></div>", unsafe_allow_html=True)
+    if st.session_state.account_user:
+        st.success("You are signed in.")
+        st.write(st.session_state.account_user.get("email", ""))
+        st.caption("Your private watchlist, practice portfolio and saved research are available in the sidebar.")
+        return
+
+    left, right = st.columns([1.05, .95], gap="large")
+    with left:
+        st.subheader("Public access stays open")
+        st.markdown("- Browse the sports board without an account\\n- View available model forecasts and research stats\\n- Explore source directories and market history\\n- Sign in only when you want private, saved tools")
+        st.caption("Free beta · No real-money orders · Private account data")
+    with right:
+        signin, signup = st.tabs(["Sign in", "Create account"])
+        with signin:
+            with st.form("signin"):
+                email = st.text_input("Email address")
+                password = st.text_input("Password", type="password")
+                go = st.form_submit_button("Sign in", type="primary", use_container_width=True)
+            if go:
+                try:
+                    result = supabase_client.auth.sign_in_with_password({"email": email.strip(), "password": password})
+                    if result.session and result.user:
+                        st.session_state.account_user = {"user_id": str(result.user.id), "email": result.user.email}
+                        st.session_state.supabase_access_token = result.session.access_token
+                        st.session_state.supabase_refresh_token = result.session.refresh_token
+                        st.rerun()
+                    st.error("Check your email confirmation and try again.")
+                except Exception:
+                    st.error("Sign-in failed. Check your email and password.")
+            with st.form("reset_request"):
+                reset_email = st.text_input("Email for password reset")
+                reset = st.form_submit_button("Send password reset link")
+            if reset:
+                try:
+                    supabase_client.auth.reset_password_for_email(
+                        reset_email.strip(),
+                        {"redirect_to": supabase_app_url},
+                    )
+                    st.session_state.password_reset_pending = True
+                except Exception:
+                    pass
+                st.success("If that account exists, a reset link has been sent.")
+        with signup:
+            with st.form("signup"):
+                new_email = st.text_input("Email address", key="new_email")
+                new_password = st.text_input("Password (12+ characters)", type="password", key="new_password")
+                confirm = st.text_input("Confirm password", type="password")
+                create = st.form_submit_button("Create free account", type="primary", use_container_width=True)
+            if create:
+                if len(new_password) < 12:
+                    st.error("Use at least 12 characters.")
+                elif new_password != confirm:
+                    st.error("Passwords do not match.")
+                else:
+                    try:
+                        result = supabase_client.auth.sign_up({
+                            "email": new_email.strip(),
+                            "password": new_password,
+                            "options": {"email_redirect_to": supabase_app_url},
+                        })
+                        if result.session and result.user:
+                            st.session_state.account_user = {"user_id": str(result.user.id), "email": result.user.email}
+                            st.session_state.supabase_access_token = result.session.access_token
+                            st.session_state.supabase_refresh_token = result.session.refresh_token
+                            st.rerun()
+                        st.success("Account created. Check your inbox to confirm your email, then sign in.")
+                    except Exception:
+                        st.error("Account creation failed. Check the email address.")
+
 
 # ----------------------------- helpers ----------------------------------
 def money(cents):
@@ -296,31 +316,47 @@ def load_agent_status():
         return {}
 
 # ------------------------------ navigation ------------------------------
+PUBLIC_PAGES = ["Sports Board", "Overview", "Discover", "Research Lab", "Sources & Permissions"]
+PRIVATE_PAGES = ["My Watchlist", "Practice Portfolio", "Research History", "Settings"]
+pages = PUBLIC_PAGES + (PRIVATE_PAGES if is_signed_in else []) + ["Account"]
+
 with st.sidebar:
     st.markdown("<div style='display:flex;gap:.65rem;align-items:center'><div style='width:38px;height:38px;border-radius:12px;background:linear-gradient(135deg,#6e8fff,#58d9bd);display:grid;place-items:center;color:#071321;font-weight:900;font-size:1.25rem'>✦</div><div><b style='font-size:1rem'>AI RESEARCH</b><div class='mini'>PREDICTIONS</div></div></div>", unsafe_allow_html=True)
     st.divider()
-    pages = ["Sports Board", "Overview", "Discover", "Research Lab", "My Watchlist", "Practice Portfolio", "Research History", "Sources & Permissions", "Settings"]
     target = st.session_state.pop("nav_target", None)
     if target in pages:
         st.session_state["workspace_page"] = target
-    page = st.radio("WORKSPACE", pages, index=0, key="workspace_page", label_visibility="visible")
+    current_page = st.session_state.get("workspace_page", "Sports Board")
+    if current_page not in pages:
+        current_page = "Sports Board"
+        st.session_state["workspace_page"] = current_page
+    page = st.radio("EXPLORE" if not is_signed_in else "WORKSPACE", pages,
+                    index=pages.index(current_page), key="workspace_page", label_visibility="visible")
     st.divider()
-    st.markdown("<span class='pill'>FREE BETA</span>", unsafe_allow_html=True)
-    st.caption("Sports markets · research · private workspace")
-    st.caption("Signed in as")
-    st.caption(user_email)
-    if st.button("Sign out", use_container_width=True):
-        try:
-            supabase_client.auth.sign_out()
-        except Exception:
-            pass
-        st.session_state.account_user = None
-        st.session_state.pop("supabase_access_token", None)
-        st.session_state.pop("supabase_refresh_token", None)
-        st.rerun()
+    st.markdown("<span class='pill'>PUBLIC BETA</span>", unsafe_allow_html=True)
+    st.caption("Markets and public research are open without an account.")
+    if is_signed_in and st.session_state.account_user:
+        st.caption("Signed in as")
+        st.caption(user_email)
+        if st.button("Sign out", use_container_width=True):
+            try:
+                supabase_client.auth.sign_out()
+            except Exception:
+                pass
+            st.session_state.account_user = None
+            st.session_state.pop("supabase_access_token", None)
+            st.session_state.pop("supabase_refresh_token", None)
+            st.session_state["workspace_page"] = "Sports Board"
+            st.rerun()
+    else:
+        st.caption("Browsing as a guest")
+        st.caption("Sign in is optional.")
+
+if page == "Account":
+    render_account_page()
 
 # ------------------------------ sports board ----------------------------
-if page == "Sports Board":
+elif page == "Sports Board":
     st.markdown("<div class='hero'><div class='hero-tag'>AI RESEARCH PREDICTIONS · SPORTS INTELLIGENCE</div><h1>Know the market. Question the consensus.</h1><p>Compare bookmaker pricing, no-vig market consensus, event timing and your own research in one clean workspace.</p></div>", unsafe_allow_html=True)
 
     sport_keys = {
@@ -774,14 +810,17 @@ if page == "Sports Board":
         search_cols[0].markdown(f"[Search ESPN](https://www.espn.com/search/results?q={query})")
         search_cols[1].markdown(f"[Search TikTok](https://www.tiktok.com/search?q={quote(matchup.strip(), safe='')})")
         search_cols[2].markdown(f"[Search the web](https://www.google.com/search?q={query})")
-        if st.button("Save matchup to watchlist", type="primary"):
-            try:
-                supabase_client.table("research_watchlist").insert({
-                    "user_id": user_id, "question": f"{selected_sport}: {matchup.strip()}"[:300],
-                }).execute()
-                st.success("Saved to your private watchlist.")
-            except Exception:
-                st.info("This matchup may already be saved.")
+        if is_signed_in:
+            if st.button("Save matchup to watchlist", type="primary"):
+                try:
+                    supabase_client.table("research_watchlist").insert({
+                        "user_id": user_id, "question": f"{selected_sport}: {matchup.strip()}"[:300],
+                    }).execute()
+                    st.success("Saved to your private watchlist.")
+                except Exception:
+                    st.info("This matchup may already be saved.")
+        else:
+            st.caption("You can research this matchup publicly. Sign in only to save it to a private watchlist.")
     with st.expander("How to read these numbers"):
         st.write("Each bookmaker's two-sided moneyline is converted into implied probabilities and normalized to remove that bookmaker's overround. The displayed baseline is the average of those normalized probabilities across the books that returned a valid quote. Best quoted American odds are shown as source comparisons only.")
         st.write("This is not our own trained prediction model, does not prove an edge, and is not a calibrated forecast. The feed can omit games, props, books or states. Always verify freshness and the operator's own rules.")
@@ -796,50 +835,72 @@ if page == "Sports Board":
 
 
 # ------------------------------ overview --------------------------------
-if page == "Overview":
-    st.markdown("<div class='hero'><div class='hero-tag'>Your research command center</div><h1>See the story behind the question.</h1><p>Explore events, compare reporting, and build a clearer view from evidence — without getting buried in complicated numbers.</p></div>", unsafe_allow_html=True)
-    trades = safe_load_trades()
-    exposure = calculate_exposure(trades)
-    available = get_available_balance(trades)
-    reports = supabase_client.table("research_reports").select("id,question,evidence_level,created_at").eq("user_id", user_id).order("created_at", desc=True).limit(5).execute().data or []
-    watch = supabase_client.table("research_watchlist").select("id,question").eq("user_id", user_id).order("created_at", desc=True).limit(5).execute().data or []
-    c1,c2,c3,c4 = st.columns(4)
-    c1.metric("Saved research", str(len(reports)))
-    c2.metric("Watchlist topics", str(len(watch)))
-    c3.metric("Open practice positions", str(sum(1 for t in trades if t[5] == "OPEN")))
-    c4.metric("Practice balance", money(available))
-    st.subheader("Start with a question")
-    with st.form("quick_research"):
-        q = st.text_input("What do you want to understand?", placeholder="Example: What could affect the next U.S. inflation report?")
-        submit = st.form_submit_button("Open Research Lab", type="primary")
-    if submit and q.strip():
-        st.session_state.research_question = q.strip()
-        st.session_state.run_research_now = True
-        st.session_state.nav_target = "Research Lab"
-        st.rerun()
-    st.markdown("### Your workspace")
-    a,b,c = st.columns(3)
-    with a:
+elif page == "Overview":
+    st.markdown("<div class='hero'><div class='hero-tag'>OPEN SPORTS INTELLIGENCE</div><h1>Research first. Accounts optional.</h1><p>Explore public market snapshots, independent model coverage and source transparency. You do not need an account to use the research dashboard.</p></div>", unsafe_allow_html=True)
+    status = load_agent_status()
+    cfb_status = {}
+    nfl_status = {}
+    try:
+        rows = supabase_client.table("agent_cfb_model_status").select(
+            "status,games_stored,training_games,holdout_games,holdout_brier,baseline_brier,predictions_count,last_sync_at"
+        ).eq("id", 1).limit(1).execute().data or []
+        cfb_status = rows[0] if rows else {}
+    except Exception:
+        pass
+    try:
+        rows = supabase_client.table("agent_nfl_model_status").select(
+            "status,games_stored,training_games,holdout_games,holdout_brier,baseline_brier,predictions_count,last_sync_at"
+        ).eq("id", 1).limit(1).execute().data or []
+        nfl_status = rows[0] if rows else {}
+    except Exception:
+        pass
+
+    a, b, c, d = st.columns(4)
+    a.metric("Events in latest odds pull", int(status.get("odds_event_count") or 0))
+    b.metric("Books in latest odds pull", int(status.get("odds_books_count") or 0))
+    c.metric("College football model", str(cfb_status.get("status") or "Needs provider key").replace("_", " ").title())
+    d.metric("NFL model", str(nfl_status.get("status") or "Waiting").replace("_", " ").title())
+    st.caption("Public data is shown only when a provider or model has supplied it. Missing feeds are labelled; the app does not invent prices or probabilities.")
+
+    st.subheader("Research coverage")
+    coverage = [
+        {"Research feed": "Bookmaker market consensus", "Status": str(status.get("odds_status") or "needs_the_odds_api_key").replace("_", " ").title(),
+         "Last update": format_time(status.get("last_odds_refresh_at")) if status.get("last_odds_refresh_at") else "Not yet"},
+        {"Research feed": "College football model", "Status": str(cfb_status.get("status") or "needs_cfbd_api_key").replace("_", " ").title(),
+         "Last update": format_time(cfb_status.get("last_sync_at")) if cfb_status.get("last_sync_at") else "Not yet"},
+        {"Research feed": "NFL model", "Status": str(nfl_status.get("status") or "waiting_for_first_sync").replace("_", " ").title(),
+         "Last update": format_time(nfl_status.get("last_sync_at")) if nfl_status.get("last_sync_at") else "Not yet"},
+    ]
+    st.dataframe(pd.DataFrame(coverage), use_container_width=True, hide_index=True)
+    if nfl_status.get("holdout_brier") is not None:
+        x, y, z = st.columns(3)
+        x.metric("NFL holdout Brier", f"{float(nfl_status['holdout_brier']):.3f}")
+        y.metric("NFL baseline Brier", f"{float(nfl_status.get('baseline_brier') or 0):.3f}")
+        accuracy = nfl_status.get("holdout_accuracy")
+        z.metric("NFL holdout accuracy", f"{float(accuracy) * 100:.1f}%" if accuracy is not None else "—")
+        st.caption("The NFL model's historical holdout results are a research diagnostic, not a guarantee of future accuracy.")
+    if cfb_status.get("holdout_brier") is not None:
+        x, y, z = st.columns(3)
+        x.metric("College holdout Brier", f"{float(cfb_status['holdout_brier']):.3f}")
+        y.metric("College baseline Brier", f"{float(cfb_status.get('baseline_brier') or 0):.3f}")
+        z.metric("Validated forecasts", int(cfb_status.get("predictions_count") or 0))
+    st.subheader("Explore the public dashboard")
+    left, right = st.columns(2)
+    with left:
         with st.container(border=True):
-            st.markdown("**01 · Discover**")
-            st.write("Find current reporting on an event or topic.")
-            st.caption("Headlines · publishers · dates")
-    with b:
+            st.markdown("**Sports Board**")
+            st.write("Browse available events, bookmaker consensus, market movement and validated model comparisons.")
+            if st.button("Open Sports Board", type="primary", use_container_width=True):
+                st.session_state.nav_target = "Sports Board"
+                st.rerun()
+    with right:
         with st.container(border=True):
-            st.markdown("**02 · Research**")
-            st.write("Build an evidence brief and see what is still unknown.")
-            st.caption("AI-assisted · source-backed")
-    with c:
-        with st.container(border=True):
-            st.markdown("**03 · Learn**")
-            st.write("Track your practice positions and review outcomes.")
-            st.caption("Simulated only · private history")
-    if reports:
-        st.subheader("Recent research")
-        for report in reports:
-            with st.container(border=True):
-                st.write("**"+report["question"]+"**")
-                st.caption(f"{report['evidence_level']} evidence coverage · {report['created_at'][:10]}")
+            st.markdown("**Discover**")
+            st.write("Open official league, publisher and source directories without signing in.")
+            if st.button("Explore sources", use_container_width=True):
+                st.session_state.nav_target = "Discover"
+                st.rerun()
+    st.info("Accounts are reserved for personal features such as saved research, private watchlists, practice history, newsletters, valuations and time tracking.")
 
 # ------------------------------- discover --------------------------------
 elif page == "Discover":
@@ -860,15 +921,18 @@ elif page == "Discover":
             st.markdown(f"[TikTok search](https://www.tiktok.com/search?q={encoded})")
             st.markdown("[The Odds API documentation](https://the-odds-api.com/liveapi/guides/v4/)")
             st.markdown("[SportScore NCAA football scoreboard](https://sportscore.com/gridiron/)")
-        if st.button("Save this topic to my watchlist", type="primary"):
-            try:
-                supabase_client.table("research_watchlist").insert({
-                    "user_id": user_id,
-                    "question": topic.strip()[:300],
-                }).execute()
-                st.success("Topic saved privately.")
-            except Exception:
-                st.info("This topic may already be saved.")
+        if is_signed_in:
+            if st.button("Save this topic to my watchlist", type="primary"):
+                try:
+                    supabase_client.table("research_watchlist").insert({
+                        "user_id": user_id,
+                        "question": topic.strip()[:300],
+                    }).execute()
+                    st.success("Topic saved privately.")
+                except Exception:
+                    st.info("This topic may already be saved.")
+        else:
+            st.caption("Source searches are public. Sign in only if you want to save this topic privately.")
         if st.button("Open a research note for this topic"):
             st.session_state.research_question = topic.strip()
             st.session_state.nav_target = "Research Lab"
@@ -984,17 +1048,20 @@ elif page == "Research Lab":
         st.markdown("---")
         st.markdown(st.session_state.research_brief)
         st.warning("The app does not open or verify your links. AI can organize your notes, but it is not a calibrated sports prediction model and does not provide a betting instruction.")
-        if st.button("Save this research note", type="primary"):
-            try:
-                save_report(
-                    st.session_state.research_question,
-                    st.session_state.research_brief,
-                    source_urls,
-                    "Limited" if source_urls else "Insufficient",
-                )
-                st.success("Saved to your private Research History.")
-            except Exception:
-                st.error("Could not save the note. Check your Supabase connection.")
+        if is_signed_in:
+            if st.button("Save this research note", type="primary"):
+                try:
+                    save_report(
+                        st.session_state.research_question,
+                        st.session_state.research_brief,
+                        source_urls,
+                        "Limited" if source_urls else "Insufficient",
+                    )
+                    st.success("Saved to your private Research History.")
+                except Exception:
+                    st.error("Could not save the note. Check your Supabase connection.")
+        else:
+            st.info("You can use the Research Lab without an account. Sign in only to save this note to your private history.")
         if source_urls:
             with st.expander("Original source links", expanded=True):
                 for url in source_urls:
