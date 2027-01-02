@@ -1,13 +1,13 @@
 # AI Research Predictions
 
-A sports-market research dashboard with private accounts, a scheduled bookmaker-odds collector, a historical College Football model, an NFL Elo model and transparent market-consensus baselines.
+A public-first sports-market research dashboard. Anyone can browse available markets, validated model outputs, market comparisons, source coverage and public research without signing in. Accounts unlock private watchlists, saved research, practice history and personal tools such as newsletters, valuations and time tracking. The app includes a scheduled bookmaker-odds collector, a historical College Football model, an NFL Elo model and transparent market-consensus baselines.
 
 ## Product experience
 
 - **Sports Board** — sports directory, bookmaker price comparisons, no-vig market consensus, best quoted line, book coverage, market movement and timestamps.
 - **College Football research model** — CFBD historical results and pregame Elo features, time-ordered train/holdout tests and matchup forecasts only after a holdout quality gate.
 - **NFL research model** — nflverse game schedules/results, rolling Elo ratings, out-of-sample metrics and forecast/market comparison after validation.
-- **Overview** — account command center.
+- **Overview** — public research coverage, feed status and model validation metrics; no account required.
 - **Discover** — direct links to original sports publishers, leagues and source searches; no scraping or republishing.
 - **Research Lab** — user-authored notes, reference URLs and optional AI organization.
 - **My Watchlist** — private saved matchups and questions.
@@ -32,7 +32,7 @@ Both are preliminary, relatively simple models. They do not include injuries, pl
 - **CollegeFootballData.com:** current published terms permit commercial derived analytics and model training, with restrictions on exposing or redistributing raw data. Free tier lists 1,000 calls/month and is historical/basic rather than live in-game data.
 - **nflverse:** schedule/results dataset is CC BY 4.0 for most releases; the FTN dataset is CC BY-SA 4.0 and is excluded. The NFL worker checks the source timestamp every 30 minutes and downloads the compressed schedule only when the timestamp changes.
 - **Supabase:** Auth, Postgres, RLS, private user data, model history and scheduled Edge Functions.
-- **Streamlit:** signed-in web app, with the open dashboard polling stored values every 60 seconds.
+- **Streamlit:** public-first web app; sports markets and public research load without an account, with private account pages shown only after sign-in. The dashboard polls stored values every 60 seconds.
 - **Optional Groq:** organizes user-authored notes only; it does not read reference URLs, market feeds or Kalshi data.
 - ESPN, TikTok, BBC and other publisher pages remain link-only unless exact commercial/API permission is documented.
 - Kalshi and Polymarket market-data ingestion remain disabled pending product-specific permissions.
