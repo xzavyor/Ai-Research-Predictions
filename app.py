@@ -376,9 +376,9 @@ elif page == "Sports Board":
         "Tennis": ("tennis",),
     }
     directory = list(sport_keys)
-    chosen = st.session_state.get("sport_directory", "College Football")
+    chosen = st.session_state.get("sport_directory", "NFL")
     if chosen not in sport_keys:
-        chosen = "College Football"
+        chosen = "NFL"
     dcols = st.columns(4)
     for idx, sport_name in enumerate(directory):
         with dcols[idx % 4]:
@@ -386,7 +386,7 @@ elif page == "Sports Board":
                           type="primary" if chosen == sport_name else "secondary"):
                 st.session_state.sport_directory = sport_name
                 st.rerun()
-    selected_sport = st.session_state.get("sport_directory", "College Football")
+    selected_sport = st.session_state.get("sport_directory", "NFL")
 
     @st.fragment(run_every="60s")
     def render_agent_status():
