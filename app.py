@@ -84,6 +84,32 @@ else:
     if "account_user" not in st.session_state:
         st.session_state.account_user = None
 
+    # Token-hash callbacks do not depend on a PKCE verifier stored in the
+    # browser session that initiated signup. This is more reliable when an
+    # email app opens the confirmation link in a separate browser context.
+    token_hash = st.query_params.get("token_hash")
+    callback_type = st.query_params.get("type")
+    if token_hash and callback_type in ("email", "recovery"):
+        try:
+            result = supabase_client.auth.verify_otp({
+                "token_hash": token_hash,
+                "type": callback_type,
+            })
+            if result.session and result.user:
+                st.session_state.account_user = {"user_id": str(result.user.id), "email": result.user.email}
+                st.session_state.supabase_access_token = result.session.access_token
+                st.session_state.supabase_refresh_token = result.session.refresh_token
+                if callback_type == "recovery":
+                    st.session_state.password_reset_mode = True
+            else:
+                st.error("The email link could not start a session. Request a new link.")
+            st.query_params.clear()
+        except Exception:
+            st.query_params.clear()
+            st.error("That email link is invalid or expired. Request a new one.")
+
+    # Keep PKCE code exchange available for existing confirmation links and
+    # other Supabase auth flows that still return ?code=...
     auth_code = st.query_params.get("code")
     if auth_code:
         try:
