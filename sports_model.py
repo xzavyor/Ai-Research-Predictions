@@ -6,7 +6,7 @@ out-of-sample Brier score beats a historical-rate baseline by a small margin.
 """
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timezone
 import math
 from typing import Any
 
@@ -32,6 +32,18 @@ def _feature(home_elo: float, away_elo: float, neutral: bool) -> tuple[float, fl
 def _sigmoid(value: float) -> float:
     value = max(-30.0, min(30.0, value))
     return 1.0 / (1.0 + math.exp(-value))
+
+
+def _parse_datetime(value: Any) -> datetime | None:
+    if not isinstance(value, str) or not value.strip():
+        return None
+    try:
+        parsed = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=timezone.utc)
+    return parsed.astimezone(timezone.utc)
 
 
 def _clean_completed_games(games: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -153,18 +165,9 @@ def predict_upcoming_cfb(games: list[dict[str, Any]], model: dict[str, Any], cur
 
     beta0, beta_elo, beta_home = model["parameters"]
     completed = [g for g in games if g.get("completed")]
-    completed.sort(key=lambda g: str(g.get("start_date") or ""))
-    ratings: dict[str, float] = {}
-    for game in completed:
-        home_rating = _number(game.get("home_postgame_elo"))
-        away_rating = _number(game.get("away_postgame_elo"))
-        if home_rating is not None:
-            ratings[str(game.get("home_team") or "").strip().lower()] = home_rating
-        if away_rating is not None:
-            ratings[str(game.get("away_team") or "").strip().lower()] = away_rating
+    completed.sort(key=lambda g: _parse_datetime(g.get("start_date")) or datetime.min.replace(tzinfo=timezone.utc))
 
     predictions = []
-    now = datetime.now().astimezone()
     for game in games:
         if game.get("completed"):
             continue
@@ -181,6 +184,23 @@ def predict_upcoming_cfb(games: list[dict[str, Any]], model: dict[str, Any], cur
 
         home_elo = _number(game.get("home_pregame_elo"))
         away_elo = _number(game.get("away_pregame_elo"))
+        # If the provider omits a pregame Elo, use only completed games that
+        # finished before this fixture. Later results must never leak backward.
+        target_time = _parse_datetime(game.get("start_date"))
+        ratings: dict[str, float] = {}
+        if target_time is not None and (home_elo is None or away_elo is None):
+            for prior in completed:
+                prior_time = _parse_datetime(prior.get("start_date"))
+                if prior_time is None or prior_time >= target_time:
+                    continue
+                prior_home = str(prior.get("home_team") or "").strip().lower()
+                prior_away = str(prior.get("away_team") or "").strip().lower()
+                prior_home_elo = _number(prior.get("home_postgame_elo"))
+                prior_away_elo = _number(prior.get("away_postgame_elo"))
+                if prior_home_elo is not None:
+                    ratings[prior_home] = prior_home_elo
+                if prior_away_elo is not None:
+                    ratings[prior_away] = prior_away_elo
         if home_elo is None:
             home_elo = ratings.get(home_team.lower())
         if away_elo is None:
