@@ -10,7 +10,7 @@ import math
 from typing import Any
 
 
-MODEL_VERSION = "nfl-elo-logistic-v1"
+MODEL_VERSION = "nfl-elo-logistic-v2"
 MIN_TRAIN_GAMES = 500
 MIN_HOLDOUT_GAMES = 200
 MIN_BRIER_IMPROVEMENT = 0.003
