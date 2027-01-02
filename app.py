@@ -61,6 +61,9 @@ if os.environ.get("KALSHI_AI_TEST_MODE") == "1":
     supabase_client = None
     user_id, user_email = "test-user", "test@example.com"
     supabase_config = {}
+    is_signed_in = True
+    if "account_user" not in st.session_state:
+        st.session_state.account_user = None
 else:
     from supabase import ClientOptions, create_client
     try:
@@ -181,7 +184,7 @@ else:
 
 def render_account_page():
     st.markdown("<div class='hero'><div class='hero-tag'>YOUR PRIVATE WORKSPACE</div><h1>Sign in when you need your own tools.</h1><p>Sports markets, public forecasts, market comparisons and research browsing stay open to everyone. An account is for private saved data and personal tools.</p></div>", unsafe_allow_html=True)
-    if st.session_state.account_user:
+    if st.session_state.get("account_user"):
         st.success("You are signed in.")
         st.write(st.session_state.account_user.get("email", ""))
         st.caption("Your private watchlist, practice portfolio and saved research are available in the sidebar.")
@@ -335,7 +338,7 @@ with st.sidebar:
     st.divider()
     st.markdown("<span class='pill'>PUBLIC BETA</span>", unsafe_allow_html=True)
     st.caption("Markets and public research are open without an account.")
-    if is_signed_in and st.session_state.account_user:
+    if is_signed_in and st.session_state.get("account_user"):
         st.caption("Signed in as")
         st.caption(user_email)
         if st.button("Sign out", use_container_width=True):
@@ -353,7 +356,10 @@ with st.sidebar:
         st.caption("Sign in is optional.")
 
 if page == "Account":
-    render_account_page()
+    if os.environ.get("KALSHI_AI_TEST_MODE") == "1":
+        st.info("Account sign-in is disabled in automated test mode.")
+    else:
+        render_account_page()
 
 # ------------------------------ sports board ----------------------------
 elif page == "Sports Board":
