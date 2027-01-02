@@ -245,7 +245,10 @@ def predict_upcoming_nfl(
     if not model.get("validated") or not model.get("parameters"):
         return []
     cleaned = _clean_games(games)
-    _, ratings = _walk_forward_features(cleaned)
+    prepared, _ = _walk_forward_features(cleaned)
+    # Use each fixture's own pregame Elo snapshot. Reusing the final ratings
+    # would leak results from later games into earlier postponed/upcoming games.
+    prepared_by_id = {row["game_id"]: row for row in prepared if row["game_id"]}
     beta0, beta_elo, beta_home = model["parameters"]
     output = []
     today = date.today().isoformat()
@@ -253,9 +256,10 @@ def predict_upcoming_nfl(
     for game in cleaned:
         if game["completed"] or game["season"] != current_season or game["gameday"] < today:
             continue
-        home_rating = ratings.get(game["home_team"], INITIAL_ELO)
-        away_rating = ratings.get(game["away_team"], INITIAL_ELO)
-        x_elo, x_home = _feature_pair(home_rating, away_rating, game["neutral_site"])
+        features = prepared_by_id.get(game["game_id"])
+        if features is None:
+            continue
+        x_elo, x_home = features["x_elo"], features["x_home"]
         p_home = max(0.01, min(0.99, _sigmoid(beta0 + beta_elo * x_elo + beta_home * x_home)))
         output.append({
             "game_id": game["game_id"],
