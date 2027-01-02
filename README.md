@@ -1,6 +1,6 @@
 # AI Research Predictions
 
-A public-first sports-market research dashboard. Anyone can browse available markets, validated model outputs, market comparisons, source coverage and public research without signing in. Accounts unlock private watchlists, saved research, practice history and personal tools such as newsletters, valuations and time tracking. The app includes a scheduled bookmaker-odds collector, a historical College Football model, an NFL Elo model and transparent market-consensus baselines.
+A public-first sports-market research dashboard. Anyone can browse available markets, validated model outputs, market comparisons, source coverage and public research without signing in. Accounts protect private watchlists, saved research and practice history. Planned personal modules such as newsletters, valuations, time tracking and personal data collection will also be account-only. The app includes a scheduled bookmaker-odds collector, a historical College Football model, an NFL Elo model and transparent market-consensus baselines.
 
 ## Product experience
 
