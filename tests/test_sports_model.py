@@ -89,6 +89,27 @@ class CollegeFootballModelTests(unittest.TestCase):
         )
         self.assertEqual(row["validation_status"], "validated")
 
+    def test_later_results_do_not_leak_into_earlier_fallback_ratings(self):
+        model = fit_cfb_model(synthetic_games(), current_season=2026)
+        earlier = {
+            "game_id": 20001, "season": 2026, "start_date": "2026-10-01T18:00:00Z",
+            "completed": True, "home_team": "Home 0", "away_team": "Away 0",
+            "home_postgame_elo": 1600, "away_postgame_elo": 1400,
+        }
+        upcoming = {
+            "game_id": 20002, "season": 2026, "start_date": "2026-11-01T18:00:00Z",
+            "completed": False, "neutral_site": True, "home_team": "Home 0",
+            "away_team": "Away 0", "home_pregame_elo": None, "away_pregame_elo": None,
+        }
+        later = {
+            "game_id": 20003, "season": 2026, "start_date": "2026-11-10T18:00:00Z",
+            "completed": True, "home_team": "Home 0", "away_team": "Away 0",
+            "home_postgame_elo": 1100, "away_postgame_elo": 1900,
+        }
+        before = predict_upcoming_cfb([earlier, upcoming], model, 2026)[0]
+        after = predict_upcoming_cfb([earlier, upcoming, later], model, 2026)[0]
+        self.assertAlmostEqual(before["home_win_probability"], after["home_win_probability"])
+
     def test_future_rating_fallback_uses_only_completed_games(self):
         games = synthetic_games()
         model = fit_cfb_model(games, current_season=2026)
