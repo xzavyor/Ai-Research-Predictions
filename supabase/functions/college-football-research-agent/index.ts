@@ -4,7 +4,7 @@ const SUPABASE_URL = Deno.env.get("SUPABASE_URL") ?? "";
 const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? Deno.env.get("SUPABASE_SECRET_KEY") ?? "";
 const CFBD_API_KEY = Deno.env.get("CFBD_API_KEY") ?? "";
 const CFBD_BASE = "https://api.collegefootballdata.com";
-const MODEL_VERSION = "cfbd-elo-logistic-v1";
+const MODEL_VERSION = "cfbd-elo-logistic-v2";
 const MIN_TRAIN_GAMES = 500;
 const MIN_HOLDOUT_GAMES = 200;
 const MIN_BRIER_IMPROVEMENT = 0.005;
@@ -238,17 +238,17 @@ function buildModel(games: Record<string, unknown>[], currentSeason: number): Mo
 }
 
 function buildTeamRatings(games: Record<string, unknown>[]) {
-  const ratings = new Map<string, { rating: number; date: string }>();
+  const ratings = new Map<string, Array<{ rating: number; date: string }>>();
   const completed = games.filter((game) => game.completed === true)
-    .sort((a, b) => String(a.start_date ?? "").localeCompare(String(b.start_date ?? "")));
+    .sort((a, b) => new Date(String(a.start_date ?? "")).getTime() - new Date(String(b.start_date ?? "")).getTime());
   for (const game of completed) {
     const date = String(game.start_date ?? "");
     const home = String(game.home_team ?? "").trim().toLowerCase();
     const away = String(game.away_team ?? "").trim().toLowerCase();
     const homeElo = numberOrNull(game.home_postgame_elo);
     const awayElo = numberOrNull(game.away_postgame_elo);
-    if (home && homeElo !== null) ratings.set(home, { rating: homeElo, date });
-    if (away && awayElo !== null) ratings.set(away, { rating: awayElo, date });
+    if (home && homeElo !== null) ratings.set(home, [...(ratings.get(home) ?? []), { rating: homeElo, date }]);
+    if (away && awayElo !== null) ratings.set(away, [...(ratings.get(away) ?? []), { rating: awayElo, date }]);
   }
   return ratings;
 }
@@ -271,10 +271,17 @@ function buildUpcomingPredictions(
     const homeTeam = String(game.home_team ?? "").trim();
     const awayTeam = String(game.away_team ?? "").trim();
     if (!homeTeam || !awayTeam) continue;
-    const homeRating = numberOrNull(game.home_pregame_elo) ??
-      latestRatings.get(homeTeam.toLowerCase())?.rating ?? null;
-    const awayRating = numberOrNull(game.away_pregame_elo) ??
-      latestRatings.get(awayTeam.toLowerCase())?.rating ?? null;
+    const targetTime = new Date(gameDate).getTime();
+    const latestBefore = (team: string): number | null => {
+      const history = latestRatings.get(team.toLowerCase()) ?? [];
+      for (let index = history.length - 1; index >= 0; index -= 1) {
+        const observedTime = new Date(history[index].date).getTime();
+        if (Number.isFinite(observedTime) && observedTime < targetTime) return history[index].rating;
+      }
+      return null;
+    };
+    const homeRating = numberOrNull(game.home_pregame_elo) ?? latestBefore(homeTeam);
+    const awayRating = numberOrNull(game.away_pregame_elo) ?? latestBefore(awayTeam);
     if (homeRating === null || awayRating === null) continue;
     const [x1, x2] = featurePair(homeRating, awayRating, game.neutral_site === true);
     const homeProbability = Math.max(0.01, Math.min(0.99, sigmoid(beta0 + betaElo * x1 + betaHome * x2)));
