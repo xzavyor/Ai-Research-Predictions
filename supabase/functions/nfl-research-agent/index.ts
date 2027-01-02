@@ -7,7 +7,7 @@ const ADMIN = createClient(SUPABASE_URL, SERVICE_KEY, {
 });
 const SOURCE_URL = "https://github.com/nflverse/nflverse-data/releases/download/schedules/games.csv.gz";
 const SOURCE_TIMESTAMP_URL = "https://github.com/nflverse/nflverse-data/releases/download/schedules/timestamp.txt";
-const MODEL_VERSION = "nfl-elo-logistic-v1";
+const MODEL_VERSION = "nfl-elo-logistic-v2";
 const INITIAL_ELO = 1500;
 const HOME_ADVANTAGE = 55;
 const K_FACTOR = 20;
@@ -436,13 +436,15 @@ async function run(request: Request) {
   const predictions: Record<string, unknown>[] = [];
   if (model.validated && model.parameters) {
     const [beta0, betaElo, betaHome] = model.parameters;
-    const latestRatings = features.ratings;
+    // Each fixture already has a pre-date feature snapshot. Use that exact
+    // snapshot instead of final team ratings, which can include later results.
+    const pregameById = new Map(features.rows.map((row) => [row.game_id, row]));
     for (const game of ordered) {
       if (game.completed || game.season !== season || game.gameday < new Date().toISOString().slice(0, 10)) continue;
-      const homeRating = latestRatings.get(game.home_team) ?? INITIAL_ELO;
-      const awayRating = latestRatings.get(game.away_team) ?? INITIAL_ELO;
-      const xElo = Math.max(-4, Math.min(4, (homeRating - awayRating) / 400));
-      const xHome = game.neutral_site ? 0 : 1;
+      const pregame = pregameById.get(game.game_id);
+      if (!pregame) continue;
+      const xElo = pregame.x_elo;
+      const xHome = pregame.x_home;
       const pHome = Math.max(0.01, Math.min(0.99, sigmoid(beta0 + betaElo * xElo + betaHome * xHome)));
       predictions.push({
         game_id: game.game_id,
