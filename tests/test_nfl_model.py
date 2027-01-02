@@ -75,6 +75,25 @@ class NFLModelTests(unittest.TestCase):
         self.assertAlmostEqual(row["home_win_probability"] + row["away_win_probability"], 1.0)
         self.assertEqual(row["validation_status"], "validated")
 
+    def test_later_completed_games_do_not_leak_into_earlier_upcoming_predictions(self):
+        games = synthetic_nfl_games()
+        model = fit_nfl_model(games, current_season=2030)
+        upcoming = {
+            "game_id": "2030_target", "season": 2030, "game_type": "REG",
+            "gameday": "2030-09-08", "home_team": "T00", "away_team": "T01",
+            "home_score": None, "away_score": None, "neutral_site": False,
+            "completed": False,
+        }
+        later_result = {
+            "game_id": "2030_later", "season": 2030, "game_type": "REG",
+            "gameday": "2030-09-09", "home_team": "T00", "away_team": "T01",
+            "home_score": 7, "away_score": 42, "neutral_site": False,
+            "completed": True,
+        }
+        before = predict_upcoming_nfl(games + [upcoming], model, 2030)[0]
+        after = predict_upcoming_nfl(games + [upcoming, later_result], model, 2030)[0]
+        self.assertAlmostEqual(before["home_win_probability"], after["home_win_probability"])
+
     def test_neutral_site_feature_does_not_add_home_advantage(self):
         neutral = _feature_pair(1500, 1500, True)
         home_game = _feature_pair(1500, 1500, False)
